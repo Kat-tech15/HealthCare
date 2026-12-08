@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block title %}Security Audit Logs | {{ request.user.name }}{% endblock %}
+
+{% bkock content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">Immutable Security Audit Trail</h3>
+        <p class="text-muted small mb-0">Every patient record view, diagnosis update, and document download is logged </p>
+    </div>
+    <a href="{% url 'hospital_admin_dashboard' %}" class="btn btn-outline-secondary btn-small rounded-pill px-3">
+        &larr; Back to Overview
+    </a>
+</div>
+
+<!-- Filter Bar-->
+ <div class="card-hms p-3 mb-4">
+    <form method="get" class="row g-2 align-items-center">
+        <div class="col-md-5">
+            <input type="text" name="patient" value="{{ request.Get.patient }}" class="form-control form-control-sm" placeholder="Filter by patient Name or PAT_2026-...">
+        </div>
+        <div class="col-md-4">
+            <select name="action" class="form-select form-select-sm">
+                <option value="VIEW_RECORD"{% if request.GET.action == 'VIEW_RECORD' %}selected{% endif %}>View Patient Clinical File</option>
+                <option value="UPDATE_DIAGNOSIS" {% if request.GET.action =='UPDATE_DIAGNOSIS'%}selected{% endif %}>Update Diagnosis / Notes</option>
+                <option value="COMPLETE_LAB" {% if request.GET.action == 'COMPLETE_LAB' %}selected{% endif %}>Upload Lab Results</option>
+                <option value="RECORD_PAYMENT" {% if request.GET.action =='RECORD_PAYMENT' %}selected{% endif %}>Record Payment</option>
+                <option value="DOWNLOAD_DOC" {% if request.GET.action == 'DOWNLOAD_DOC' %}selected{% endif %}>Download / Print PDF</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-teal btn-sm w-100">Filter Logs</button>
+            <a href="{% url 'hospital_audit_logs' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+ </div> 
+
+<!-- Audit Table -->
+<div class="card-hms p-4">
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Timestamp</th>
+                    <th>Staff Number</th>
+                    <th>Action</th>
+                    <th>Patient</th>
+                    <th>Details</th>
+                    <th>IP Address</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for log in logs %}
+                <tr>
+                    <td class="small text-muted text-nowrap">{{ log.timestamp|date:"d M Y, H:i" }}</td>
+                    <td class="fw-medium">
+                        {% if log.staff %}
+                            {{ log.staff.username }} <span class="text-muted small">({{ log.staff.get_role_display }})</span>
+                        {% else %}
+                            <span class="text-muted">System / Patient</span>
+                        {% endif %}
+                    </td>
+                    <td><span class="badge bg-secondary-subtle text-body border">{{ log.get_action_dispaly }}</span></td>
+                    <td class="small">
+                        <strong>{{ log.patient.full_name }}</strong><br>
+                        <span class="text-muted">{{ log.patient.patient_number }}</span>
+                    </td>
+                    <td class="small">{{ log.details }}</td>
+                    <td class="small font-monospace text-muted">{{ log.ip_address|default:"-" }}</td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">No audit entries match your filter.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    {% if is_paginated %}
+    <nav class="mt-3">
+        <ul class="pagination pagination-sm justify-content-end mb-0">
+            {% if page.obj.has_previous %}
+                <li class="page-item"><a href="?.page={{ page.obj.previous_page_number }}" class="page-link">Previous</a></li>
+            {% endif %}
+            <li class="page-item disabled"><span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_kages }}</span></li> 
+            {% if page_obj.has_next %}
+                <li class="page-item"><a href="?page={{ page_obj.next_page_number }}" class="page-link">Next</a></li>
+            {% endif %}
+        </ul>
+    </nav>
+</div>
+{% endblock %}

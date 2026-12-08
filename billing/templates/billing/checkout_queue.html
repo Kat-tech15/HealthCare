@@ -1,0 +1,67 @@
+{% extends 'base.html' %}
+{% block title %}Billing & Checkout Queue | {{ request.user.hospital.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">Billing & Payment Queue</h3>
+        <p class="text-muted small mb-0">Collect upfront consultation fees and settle final visit balances</p>
+    </div>
+    <span class="badge bg-teal text-white px-3 py-2">{{ invoices.count }} Pending Invoices</span>
+</div>
+
+<div class="card-hms p-4">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Invoice</th>
+                    <th>Patient</th>
+                    <th>Payment Stage</th>
+                    <th>Total Billed</th>
+                    <th>Paid So Far</th>
+                    <th>Balance Due</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for inv in invoices %}
+                <tr>
+                    <td class="fw-bold text-label">{{ inv.invoice_number }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ inv.visit.patient.full_name }}</div>
+                        <div class="small text-muted">{{ inv.visit.patient.patient_number }}</div>
+                    </td>
+                    <td>
+                        {% if inv.visit.status == 'AWAITING_PAYMENT' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border">
+                                <i class="bi bi-hourglass-split me-1"></i>Upfront Consultation
+                            </span>
+                        {% else %}
+                            <span class="badge bg-info-subtle text-info-emphasis border">
+                                <i class="bi bi-receipt me-1"></i>Final Chechout
+                            </span>
+                        {% endif %}
+                    </td>
+                    <td>KES {{ inv.total_charges }}</td>
+                    <td class="text-success fw-medium">KES {{ inv.total_paid }}</td>
+                    <td class="fw-bold fs-6">KES {{ inv.balance_due }}</td>
+                    <td class="text-end">
+                        <a href="{% url 'checkout_detail' inv.id %}" class="btn btn-teal btn-sm px-3">
+                            Process Payment <i class="bi bi-credit-card ms-1"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center text-muted py-5">
+                        <i class="bi bi-cash-coin fs-1 text-teal d-block mb-2"></i>
+                        No pending bills in the queue right now.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

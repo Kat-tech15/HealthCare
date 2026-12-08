@@ -1,0 +1,186 @@
+{% extemds 'base.html' %}
+{% block title %}Invoice {{ invoice.invoice_number }} | {{ request.user.hospital.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">Invoice {{ invoice.invoice_number }}</h3>
+        <p class="text-muted small mb-0">
+            Patient: <strong>{{ patient.full_name }}</strong>({{ patient.patient_number }}) &bull;
+            SHA No: <strong>{{ patient.sha_number|default:"Not provided" }}</strong>
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'download_receipt_pdf' invoice.id %}" target="_blank" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Download / Print Receipt
+        </a>
+        <a href="{% url 'checkout_queue' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Queue</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Itemized Services & Payment History -->
+    <div class="col-lg-7">
+        <!-- Services Billed -->
+        <div class="card-hms p-4 mb-4">
+            <h5 class="fw-bold nb03"><i class="bi bi-check text-teal me-2"></i>Iemized Charges</h5>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Service Description</th>
+                            <th class="text-end">Amount (KES)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in items %}
+                        <tr>
+                            <td><span class="badge bg-secondary-subtle text-body border">{{ item.get_category_display }}</span></td>
+                            <td>{{ item.description }}</td>
+                            <td class="text-end fw-medium">{{ item.amount }}</td>
+                        </tr>  
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="border-top pt-3 mt-3">
+                <div class="d-flex justify-content-between mb-1">
+                    <span class="text-muted ">Total Charges:</span>
+                    <span class="fw-semibold">KES {{ invoice.total_charges }}</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Total Paid / Covered:</span>
+                    <span class="text-success fw-semibold">- KES {{ invoice.total_paid }}</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <span class="fw-bold fs-5">Balance Due:</span>
+                    <span class="fw-bold fs-4{% if invoice.balance_due > 0 %}text-danger{% else %}text-success{% endif %}">
+                        KES {{ invoice.balance_due }}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Transactions Already Recorded -->
+        <div class="card-hms p-4">
+            <h5 class="fw-bold mb-3"><i class="bi bi-shield-check text-teal me-2"></i>Payment & Claim Ledger</h5>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Method</th>
+                            <th>Reference / M-Pesa Code</th>
+                            <th>Status</th>
+                            <th class="text-end">Amount</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in payments %}
+                        <tr>
+                            <td>{{ p.get_method_display }}</td>
+                            <td class="small font-monospace">{{ p.mpesa_receipt_number|default:p.claim_or_member_number|default:"-" }}</td>
+                            <td>
+                                {% if p.status == 'COMPLETED '%}
+                                    <span class="badge bg-success-subtle text-success-emphasis">Completed</span>
+                                {% elif p.status == 'PENDING' %}
+                                    <span class="badge bg-warning-subtle text-warning-emphsis">Awaiting PIN</span>
+                                {% else %}
+                                    <span class="badge bg-danger-subtle text-danger-emphasis">Failed</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end fw-semibold">KES {{ p.amount }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-mutd py-3 small">No payments recorded on thi invoice yet</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Payment Collection Terminals -->
+    <div class="col-lg-5">
+        {% if invoice.balance_due > 0 %}
+        <!-- 1. M-Pesa STK Push Card -->
+        <div class="card-hms p-4 mb-4 border-success">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h5 class="fw-bold mb-0 text-success"><i class="bi bi-phone-vibrate me-2"></i>M-Pesa Express (STK Push)</h5>
+                <span class="badge bg-success-subtle text-success-emphasis">Instant</span>
+            </div>
+
+            <form action="{% url 'trigger_consultation_payment' invoice.id%}" method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-medium">Patient M-Pesa Phone Number</label>
+                    <input type="tel" name="phone" value="{{ patient.phone }}" class="form-control">
+                </div>
+                <button type="submit" class="btn btn-success w-100 py-2 fw-semibold">
+                    Prompt Kes {{ invoice.balance_due }} on Phone
+                </button>
+            </form>
+
+            <!-- Paybill / Till Fallback Box-->
+            <div class="mt-3 p-3 rounded-3 bg-body-tertiary border small">
+                <div class="fw-bol mb-1"><i class="bi bi-info-circle text-teal me-1"></i>STK Push Not Arrriving? Pay Manually:</div>
+                <div>1. Go to <strong>M-Pesa &rarr; Lipa na M-Pesa &rarr; Paybill</strong></div>
+                <div>2. Bussiness No: <strong class="font-monospace">{{ invoice.hospital.paybill_or_till|default:"Not Configured" }}</strong></div>
+                <div>3. Account No: <strong class="font-monospace text-teal">{{ invoice.invoice_number }}</strong></div>
+                <div>4. Amount: <strong>KES {{ invoice.balance_due }}</strong></div>
+                <div class="text-muted mt-1" style="font-size: 0.75rem;">
+                    *System updates automatically once M-Pesa confirms payment. Refresh page to verify.
+                </div>
+            </div>
+        </div> 
+        <!-- 2. SHA / Private Insurance Coverage Card -->
+         <div class="card-hms p-4">
+            <h5 class="fw-bold mb-3"><i class="bi bi-heart-pulse text-teal me-2"></i>SHA / Insurance Coverage</h5>
+            <form action="{% url 'record_insurance_sha' invoice.id %}" method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label small fw-medium">Coverage Provider</label>
+                    <select name="method" class="form-select">
+                        <option value="SHA">SHA (Social Health Authority)</option>
+                        <option value="INSURANCE">Private Medical Insurance</option>
+                        <option value="CASH">Cash Payment</option>
+                    </select>
+                </div>
+                
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Covered / Paid (KES)</label>
+                        <input type="number" step="0.01" max="{{ invoice.balance_due }}" name="covered_amount" value="{{ invoice.balance_due }}" class="form-control" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">SHA / Claim Member #</label>
+                        <input type="text" name="claim_for_member_number" value="{{ patient.sha_number }}" placeholder="Ref number">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-teal w-100">
+                    Apply Coverage / Payment
+                </button>
+            </form>
+        </div>
+    {% else %}
+        <!-- Fully Paid Confirmation Card -->
+        <div class="card-hms p-5 text-center">
+            <div class="brand-badge mx-auto mb-3" style="width: 56px; height: 56px; font-size: 1.6rem;">
+                <i class="bi bi-check-lg"></i>
+            </div>
+            <h4 class="fw-bold mb-1">Invoice Fully Settled</h4>
+            <p class="text-muted small mb-4">
+                All Charges (KES {{ invoice.total_charges }}) have been cleared. Visit status is now <strong>{{ visit.gwt_status_display }}</strong>.
+            </p>
+            <a href="{% url 'download_receipt_pdf' invoice.id% }" target="_blank" class="btn btb-teal w-100 py-2">
+                <i class="bi bi-printer me-1"></i>Print Official Receipt
+            </a>
+        </div>  
+    {% endif %}   
+    </div> 
+</div>
+{% endblock %}

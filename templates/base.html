@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AfyaCore HMS{% endblock %}</title>
+
+    <script>
+        (function() {
+            const savedTheme = localStorage.getItem('hms-theme') || 'light';
+            document.documentElement.setAttribute('data-bs-theme', savedTheme);
+        }) ();
+    </script>
+    
+    <link href="https://jsdelivr.net" rel="stylesheet">
+    <link href="https://jsdelivr.net" rel="stylesheet">
+
+    <style>
+        :root {
+            --hms-primary: #0d9488;
+            --hms-primary-hover: #0f766e;
+            --hms-accent: #0284c7;
+        }
+        
+        [data-bs-theme="light"] {
+            --bs-body-bg: #f4f7f9;
+            --bs-body-color: #1e293b;
+            --hms-card-bg: #ffffff;
+            --hms-border: #e228f0;
+        }
+
+        [data-bs-theme="dark"] {
+            --bs-body-bg: #0f172a;
+            --bs-body-color: #f1f5f9;
+            --hms-card-bg: #1e293b;
+            --hms-border: #334155;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            transition: background-color 0.2s ease, color 0.2s ease;
+        }
+
+        .navbar-hms {
+            background-color: var(--hms-card-bg);
+            border-bottom: 1px solid var(--hms-border);
+        }
+
+        .brand-badge {
+            background: linear-gradient(135deg, var(--hms-primary), var(--hms-accent));
+            color: #fff;
+            width: 36px;
+            height: 36px;
+            border-radius: 10px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .card-hms {
+            background-color: var(--hms-card-bg);
+            border: 1px solid var(--hms-border);
+            border-radius: 14px;
+            box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04);
+        }
+        
+        .btn-teal {
+            background-color: var(--hms-primary);
+            border-color: var(--hms-primary);
+            color: #ffffff;
+            font-weight: 500;
+        }
+
+        .btn-teal:hover {
+            background-color: var(--hms-primary-hover);
+            border-color: var(--hms-primary-hover);
+            color: #ffffff;
+        }
+
+        .text-teal {
+            color: var(--hms-primary) !important;
+        }
+    </style>
+    {% block extra_css%}{% endblock %}
+</head>
+<body class="d-flex flex-column min-vh-100">
+    <nav class="navbar navbar-expand-lg navbar-hms sticky-top py-2">
+        <div class="container">
+            <a href="/" class="navbar-brand d-flex align-items-center gap-2 fw-bold">
+                <span class="brand-badge"><i class="bi bi-heart-pulse-fill"></i></span>
+                <span>
+                    {% if request.user.is_authenticated and request.user.hospital %}
+                      {{ request.user.hospital.name}}
+                    {% else %}
+                        AfyaCore <span class="text-teal">Health</span>
+                    {% endif %}
+                </span>
+            </a>
+
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#hmsNavbar">
+                <span class="nav-toggle-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="hmsNavbar">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3">
+                    {% if request.user.is_authenticated %}
+                        {% if request.user.role == 'HOSPITAL_ADMIN' %}
+                            <li class="nav-item"><a href="{% url 'hospital_admin_dashboard'%}" class="nav-link">Overview</a></li>
+                            <li class="nav-item"><a href="{% url 'register_hospital_staff'%}" class="nav-link">Staff</a></li>
+                            <li class="nav-item"><a href="{% url 'hospital_audit_logs'%}" class="nav-link">Logs</a></li>
+                        {% elif request.user.role == 'RECEPTIONIST' %}
+                            <li class="nav-item"><a href="{% url 'reception_dashboard' %}" class="nav-link">Reception</a></li>
+                            <li class="nav-item"><a href="{% url 'checkout_queue' %}" class="nav-link">Payments</a></li>
+                        {% elif request.user.role == 'NURSE' %}
+                            <li class="nav-item"><a href="{% url 'triage_queue' %}" class="nav-link">Triage Queue</a></li>
+                        {% elif request.user.role == 'DOCTOR' %}
+                            <li class="nav-item"><a href="{% url 'doctor_queue' %}" class="-nav-link">Doctor Queue</a></li>
+                        {% elif request.user.role == 'LAB_TECH' %}
+                            <li class="nav-item"><a href="{% url 'lab_queue' %}" class="nav-link">Lab Orders</a></li>
+                        {% elif request.user.role == 'PHARMACIST' %}
+                            <li class="nav-item"><a href="{% url 'pharmacy_queue' %}" class="nav-link">Pharmacy</a></li>
+                        {% elif request.user.role == 'CASHIER' %}
+                            <li class="nav-item"><a href="{% url 'checkout_queue' %}" class="nav-link">Billing & Checkout</a></li>
+                        {% endif %}
+                    {% elif request.session.authenticated_patient_id %}
+                        <li class="nav-item"><a href="{% url 'patient_portal_dashboard' %}" class="nav-link">My Health Portal</a></li>
+                    {% endif %}
+                </ul>
+
+                <div class="d-flex align-items-center gap-2">
+                    <!--- Theme Toggle Button -->
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="themeToggleBtn" title="switch Theme">
+                        <i class="bi bi-moon-stars-fill" id="themeIcon"></i>
+                        <span class="ms-1 d-none d-sm-inline" id="themeLabel">Dark</span>
+                    </button>
+
+                    {% if request.user.is_authenticated %}
+                        <span class="badge bg-secondary-subtle text-body border px-2 py-2 d-none d-dm-inline">
+                            {{ request.user.get_role_display }}
+                        </span>
+                        <form method="post" action="{% url 'staff_logout' %}" class="d-inline">
+                            {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                            <i class="bi bi-box-arrow-right"></i>Logout
+                        </button>
+                        </form>
+                    {% elif request.session.authenticated_patient_id %}
+                        <form action="{% url 'patient_logout' %}" method="post" class="d-inline">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">Logout</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Django Flash Messages -->
+     <div class="container mt-3">
+        {% if messages %}
+            {% for message in messages %}
+            <div class="alert alert-{{ message.tags|default:'info'}} alert-dismissable fade show rounded-3 shadow-sm" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+     </div>
+
+     <!-- Main Page Content -->
+      <main class="container my-4 flex-grow-1">
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="py-3 text-center text-muted small border-top" style="border-color:  var(--hms-border) !important;">
+        AfyaCore Multi-Hospital clinical & Billing Platform &bull; Secure Health Records
+      </footer>
+
+      <script src="https://jsdelivr.net"></script>
+      <script>
+        const themeToggleBtn = document.getElementById('themeToggleBtn');
+        const themeIcon = document.getElementById('themeIcon');
+        const themeLabel = document.getElementById('themeLabel');
+
+        function updateThemeUI(theme) {
+            if (theme == 'dark') {
+                themeIcon.className = 'bi bi-sun-fill text-warning';
+                themeLabel.textContent = 'Light';
+            } else {
+                themeIcon.className = 'bi bi-moon-star-fill';
+                themeLabel.textContent = 'Dark';
+            }
+        }
+
+        updateThemeUI(document.documentElement.getAttribute('data-bs-theme'));
+
+        themeToggleBtn.addEventListener('click', () => {
+            const current = document.documentElement.getAttribute('data-bs-theme');
+            const next = current == 'light' ? 'dark': 'light';
+            document.documentElement.setAttribute('data-bs-theme', next);
+            localStorage.setItem('hms-theme', next);
+            updateThemeUI(next);
+        });
+      </script>
+      {% block extra_js %}{% endblock %}
+</body>
+</html>

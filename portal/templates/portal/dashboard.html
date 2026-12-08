@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+{% block title %}My Health Portal | {{ patient.full_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">Welcome, {{ patient.full_name }}</h3>
+        <p class="text-muted small mb-0">
+            Patient ID: <strong>{{ patient.patient_number }} </strong> &bull;
+            Phone: <strong>{{ patient.phone }}</strong> &bull;
+            SHA No: <strong>{{ patient.sha_number|default:"Not Linked" }}</strong>
+        </p>
+    </div>
+    <span class="badge bd-success-subtle text-success-emphasis border px-3 py-2">
+        <i class="bi bi-shield-lock-fill me-1"></i> Privacy-Protected View
+    </span>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Hospital visits, Receipts & Cross-Hospital Sharing Consent -->
+    <div class="col-lg-8">
+        <div class="card-hms p-4">
+            <h5 class="fw-bod mb-1"><i class="bi bi-hospital text-teal me-2"></i>My Hospital Visits & Receipts</h5>
+            <p class="text-muted small mb-3">
+                Control whether other hospitals on this network can view a visit when you seek care elsewhere.
+            </p>
+
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date & Hospital</th>
+                            <th>Status</th>
+                            <th>Cross-Hospital Access</th>
+                            <th class="text-end">Receipt</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for visit in visits %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold">{{ visit.hospital.name }}</div>
+                                <div class="small text-muted">{{ visit.created_at|date:"d M Y, H:i" }}</div>
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary-suntle text-body border">
+                                    {{ visit.get_status_display }}
+                                </span>
+                            </td>
+                            <td>
+                                <form action="{% url 'toggle_cross_hospital_consent' visit.id %}" method="post">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm {% if visit.consent_granted_to_other_hospitals %}btn-outline-success{% else %}btn-outline-secondary{% endif %}">
+                                        {% if visit.consent_granted_to_other_hospitals %}
+                                            <i class="bi bi-unlock-fill me-1"></i> Shared (Click to Revoke)
+                                        {% else %}
+                                            <i class="bi bi-bi-lock-fill me-1"></i> Private (Click to Share)
+                                        {% endif %}
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="text-end">
+                                {% if visit.invoice %}
+                                    <a href="{% url 'patient_download_receipt' visit.invoice.id %}" target="_blank" class="btn btn-teal btn-sm">
+                                        <i class="bi bi-download me-1"></i> Receipt PDF
+                                    </a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="text-center text-muted py-4">No hospital visits recorded yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Active Medication & Dosage Instructions -->
+    <div class="col-lg-4">
+        <div class="card-hms p-4">
+            <h5 class="fw-bold mb3"><i class="bi bi-capsuletext-teal me-2"></i>My Presriptions</h5>
+            {% for rx in prescriptions %}
+                <div class="border rounded-3 p-3 mb-2">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <stronng class="text-teal">{{ rx.medication_name }}</stronng>
+                        <span class="badge bg-info-subtle text-info-emphasis">Qty: {{ rx.quantity }}</span>
+                    </div>
+                    <div class="small mt-1">{{ rx.dosage_instructions }}</div>
+                    <div class="text-muted mt-2" style="font-size: 0.75rem;">
+                        {{ rx.hospital.name }} &bull; {{ rx.created_at|date:"d M Y" }}
+                    </div>
+                </div>
+            {% empty %}
+                <p class="small text-muted mb-0">No active prescriptions on your account.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

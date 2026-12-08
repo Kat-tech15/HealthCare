@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Staff Login | AfyaCore HMS {% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center" style="min-height: 70vh;">
+    <div class="col-md-5 col-lg-4">
+        <div class="card-hms p-4 p-md-5">
+            <div class="text-center mb-4">
+                <div class="brand-badge mb-3" style="width: 48px; height: 48px; font-size: 1.4rem;">
+                    <i class="bi bi-hospital"></i>
+                </div>
+                <h4 class="fw-bold mb-1">Hospital Staff Portal</h4>
+                <p class="text-muted small">Sign in with your assigned hospital credentials</p>
+            </div>
+
+            <form action="{% url 'staff_login' %}" method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label fw-medium">Username</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-person"></i></span>
+                        <input type="text" name="username" class="form-control" placeholder="e.g dr.kelvin" required autofocus>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label fw-medium">Password</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                        <input type="password" name="password" class="form-control" placeholder="********" required>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-teal w-100 py-2 rounded-3">
+                    Sign In to Workspace <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+            </form>
+
+            <hr class="my-4">
+            <div class="text-center">
+                <span class="text-muted small">Are you a patient?</span>
+                <a href="{% url 'patient_login' %}" class="text-teal fw-semibold small text-decoration-none ms-1">
+                    Access Patient Portal &rarr;
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

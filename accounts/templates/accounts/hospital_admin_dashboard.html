@@ -1,0 +1,173 @@
+{%  extends 'base.html' %}
+{% block title %}Admin Overview | {{ hospital.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">{{ hospital.name }} - Executive Overview</h3>
+        <p class="text-muted small mb-0">{{ hospital.location }} &bull; Paybill/Till: <strong>{{ hospital.paybill_or_till|default:"Not set" }}</strong></p>
+    </div> 
+
+    <div class="d-flex gap-2">
+        <a href="{% url 'register_hospital_staff' %}" class="btn btn-teal btn-sm px-3">
+            <i class="bi bi-people-fill me-1"></i>Manage Staff ({{ staff_members.count }})
+        </a>
+        <a href="{% url 'hopsital_audit_logs' %}" class="btn btn-outline-secondary btn-sm px-3">
+            <i class="bi bi-shield-lock me-1"></i>Security Audit Logs
+        </a>
+    </div>
+</div>
+
+<!-- Top KPI Summary Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card-hms p-4">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-medium">Today's Visits</div>
+                    <h2 class="fw-bold mb-0 mt-1">{{today_patient_count }}</h2>
+                </div>
+                <div class="brand-badge" style="width: 46px; height: 46px; font-size: 1.3rem;">
+                    <i class="bi bi-person-check-fill"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card-hms p-4">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-medium">Patients Currently in Queue</div>
+                    <h2 class="fw-bold mb-0 mt-1 text-info">{{ active_queue_count }}</h2>
+                </div>
+                <div class="brand-badge" style="width: 46px; height: 46px; font-size: 1.3rem;">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-4">
+        <div class="card-hms p-4">
+            <div class="d-flex justify-content-between align-items-center">
+                <div>
+                    <div class="text-muted small fw-medium">Today's Revenue Collected</div>
+                    <h2 class="fw-bold mb-0 mt-1 text-success">KES {{ today_revenue }}</h2>
+                </div>
+                <div class="brad-badge" style="width: 46px; height: 46px; font-size: 1.3rem;">
+                    <i class="bi bi-cash-stack"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Revenue Breakdown & Hospital Settings Summary -->
+    <div class="col-lg-5">
+        <div class="card-hms p-4 mv-4">
+            <h5 class="fw-bold mb-3"><i class="bi bi-pie-chart text-teal me-2"></i>Total Revenue by channel</h5>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Payment Channel</th>
+                            <th class="text-end">Total (KES)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in revenue_by_method %}
+                        <tr>
+                            <td class="fw-medium">{{ row.method }}</td>
+                            <td class="text-end fw-bold">KES {{ row.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="2" class="text-center text-muted py-3 small">No complete payments recorded today.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Hospital Workflow & M-Pesa Configuration Card -->
+        <div class="card-hms p-4">
+            <h5 class="fw-bold mb-3"><i class="bi bi-sliders text-teal me-2"></i>Facility Configuration</h5>
+            <ul class="list-group list-group-flush small">
+                <li class="list-group-item bg-transparent d-flex justify-content-between px-0">
+                    <span class="text-muted">Upfront Consultation Gate:</span>
+                    <strong>{% if hospital.require_upfront_consultation %}Enabled (Pay Before Doctor){% else %}Disabled (Pay at Checkout){% endif %}</strong>
+                </li>
+                <li class="list-group-item bg-transparent d-flex justify-content-between px-0">
+                    <span class="text-muted">M-Pesa Paybill / Till:</span>
+                    <strong class="font-monospace">{{ hospital.paybill_or_till|dafault:"Not Configured" }}</strong>
+                </li>
+                <li class="list-group-item bg-transparent f-flex justify-content-between px-0">
+                    <span class="text-muted">Daraja STK API Status:</span>
+                    {% if hospital.mpesa_consumer_key %}
+                        <span class="badge bg-success-subtle text-success-emphasis">Connected</span>
+                    {% else %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis">Key Missing</span>
+                    {% endif %}
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <!-- Right Column: Hospital Service & Price Catalog -->
+    <div class="col-lg-7">
+        <div class="card-hms p-4">
+            <h5 class="fw-bold mb-3"><i class="bi bi-tags text-teal me-2"></i>Hospital Price List (Service Catalog)</h5>
+
+            <!-- Quick Add Service Form -->
+            <form action="{% url 'add_hospital_service' %}" method="post" class="row g-2 mb-4 pb-3 border-bottom">
+                {% csrf_token %}
+                <div class="col-md-4">
+                    <select name="category" class="form-select form-select-sm">
+                        <option value="CONSULTATION">Consultation</option>
+                        <option value="LAB">Laboratory Test</option>
+                        <option value="PROCEDURE">Medical Procedure</option>
+                        <option value="PHARMACY">Pharmacy Item</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <input type="text" name="name" class="form-control form-control-sm" placeholder="Service name (e.g.Malaria Test)" required>
+                </div>
+                <div class="col-md-2">
+                    <input type="number" step="0.01" name="price" class="form-control form-control-sm" placeholder="KES" required>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-teal btn-sm w-100">Add</button>
+                </div>
+            </form>
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>Service Name</th>
+                            <th class="text-end">Price (KES)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for service in services %}
+                        <tr>
+                            <td><span class="badge bg-secondary-subtle text-body border">{{ service.get_category_diplay }}</span></td>
+                            <td class="fw-medium">{{ service.name }}</td>
+                            <td class="text-end fw-semibold">{{ service.price }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="3" class="text-center text-muted py-3 small">No services priced yet. Add a consultation fee above first.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

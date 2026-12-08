@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title%}Triage & Vitals Queue | {{ request.user.hospital.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center">
+    <div>
+        <h3 class="f-bold mb-0">Triage & Vitals Station</h3>
+        <p class="text-muted small mb-0">Record patient vitals to send to the Doctor's Queue</p>
+    </div>
+    <span class="badge bg-teal text-white px-3 py-2">{{ queue.count }} Awaiting Vitals</span>
+</div>
+<div class="row g-3">
+    {% for visit in queue %}
+    <div class="col-md-6">
+        <div class="card-hms p-4">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <h5 class="fw-bold mb-0">{{ visit.patient.full_name }}</h5>
+                    <div class="small text-muted">
+                        {{ visit.patient.patient_number }} &bull; {{ visit.patient.get_gender_display }}
+                    </div>
+                </div>
+                <span class="small text-muted">{{ visit.created_at|time:"H:i" }}</span>
+            </div>
+
+            {% if visit.chief_complaint %}
+                <div class="alert alert-light border py-2 px-3 smallmb-3">
+                    <strong>Chief Complaint:</strong>{{ visit.chief_complaint }}
+                </div>
+            {% endif %}
+
+            <form action="{% url 'triage_save' visit.id %}" method="post">
+                {% csrf_token %}
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Blood Pressure (mmHg)</label>
+                        <input type="text" name="bp" class="form-contro form-control sm" placeholder="e.g. 120/80" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Temperature (°C)</label>
+                        <input type="text" name="temp" class="form-control form-control-sm" placeholder="e.g. 36.8" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Weight (kg)</label>
+                        <input type="text" name="weight" class="form-control form-control-sm" placeholder="e.g. 68" required>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Pulse (bpm)</label>
+                        <input type="text" name="pulse" class="form-control form-control-sm" placeholder="e.g. 74" required>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-teal btn-sm w-100">
+                    Save Vitals & send to Doctor <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+            </form>
+        </div>
+    </div>
+    {% empty %}
+    <div class="col-12">
+        <div class="card-hms p-5 text-center text-muted">
+            <i class="bi bi-heart-pulse fs-1 text-teal d-block mb-2"></i>
+            No patients currently waiting in Triage.
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

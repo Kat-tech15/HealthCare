@@ -1,0 +1,159 @@
+{% extends 'base.html' %}
+{% block title %}Consult: {{ visit.patient.full_name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex  justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">{{ visit.patient.full_name }}</h3>
+        <p class="text-muted small mb-0">
+            ID: <strong>{{ visit.patient.patient_number }}</strong> &bull;
+            Gender: <strong>{{ visit.patient.get_gender_display }}</strong> &bull;
+            Allergies: <span class="text-danger fw-semibold">{{ visit.patient.allergies|defautl:"None recorded" }}</span>
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'download_discharge_pdf' visit.id %}" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-printer me-1"></i>Print Summary
+        </a>
+        <a href="{% url 'doctor_queue' %}" class="btn btn-outline-secondary btn-sm">&larr; Back to Queue</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!--- Left Column: Clinical Notes, Diagnosis & Routinf Form -->
+    <div class="col-lg-8">
+        <div class="card-hms p-4 mb-4">
+            <form action="{% url 'doctor_consult' visit.id %}" method="post">
+                {% csrf_token %}
+
+                <h5 class="fw-bold mb-3"><i class="bi bi-clipboard2-pulse text-teal me-2"></i>Clinical Assessment</h5>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-medium">Clinical Notes & Observations</label>
+                    <textarea name="doctor_notes" rows="4" class="form-control" placeholder="History of preseting illness, physical exam findings...">{{ visit.doctor_notes }}</textarea> 
+                </div>
+                <div class="mb-4">
+                    <label class="form-label small fw-medium">Diagnosis (Preliminary or Final)</label>
+                    <input type="text" name="final_diagnosis" value="{{ visit.final_diagnosis }}" class="form-control" placeholder="e.g. Acute Bacterial Tonsillitis">
+                </div>
+
+                <hr class="my-4">
+
+                <!-- Optional Lab Request -->
+                <h6 class="fw-bold mb-2"><i class="bi bi-eyedropper text-teal me-2"></i>Order Lab Test (Optional)</h6>
+                <div class="mb-4">
+                    <select name="lab_service_id" class="form-select">
+                        <option value="">--select Lab Test to Order --</option>
+                            {% for service in visit.hospital.services.all %}
+                                {% if service.category == 'LAB' and service.is_active %}
+                                    <option value="{{ service.id }}">{{ service.name }} (KES {{service.price }})</option>
+                                {% endif %}
+                            {% endfor %}
+                    </select>
+                </div>
+
+                <!-- Optional Prescription -->
+                <h6 class="fw-bold mb-2"><i class="bi bi-capsule text-teal me-2"></i>Add Prescription (Optional)</h6>
+                <div class="row g-2 mb-4">
+                    <div class="col-md-5">
+                        <input type="text" name="medication_name" class="form-control" placeholder="Medication name (e.g. Amoxicillin 500mg)">
+                    </div>
+                    <div class="col-md-5">
+                        <input type="text" name="dosage_instructions" class="form-control" placeholder="Dosage (e.g. 1 tab 3x daily for 5 days)">
+                    </div>
+                    <div class="col-md-2">
+                        <input type="text" name="quantity" value="1" min="1" class="form-control" placeholder="Qty">
+                    </div>
+                </div>
+
+                <!-- Routing Buttons -->
+                <div class="d-flex flex-wrap gap-2 pt-2">
+                    <button type="submit" name="action" value="SEND_TO_LAB" class="btn btn-outline-primary">
+                        <i class="bi bi-flaskme-1"></i>Save & Send to Lab
+                    </button>
+                    <button type="submit" name="action" value="SEND_TO_PHARMACY" class="btn btn-outline-info">
+                        <i class="bi bi-capsule-pill me-1"></i>Save & Send to Pharmacy
+                    </button>
+                    <button type="submit" name="action" value="COMPLETE" class="btn btn-teal ms-auto">
+                        <i class="bi bi-check2-circle me-1"></i>Complete Visit & Send to Checkout 
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Right Column: Vitals, Completed Lab Results & Past History -->
+    <div class="col-lg-4">
+        <!-- Triage Vitals Card -->
+        <div class="card-hms p-3 mb-3">
+            <h6 class="fw-bold mb-2">Triage Vitals</h6>
+            {% if visit.triage_vitals %}
+                <div class="row text-center g-2">
+                    <div class="col-4 border-end">
+                        <div class="small text-muted">BP</div>
+                        <div class="fw-bold">{{ visit.triage_vitals.bp|default:"-" }}</div>
+                    </div>
+                    <div class="col-4 border-end">
+                        <div class="col-4 border-end">
+                            <div class="small text-muted">Temp</div>
+                            <div class="fw-bold">{{ visit.triage_vitals.temp|default:"-" }}°C</div>
+                        </div>
+                        <div class="col-4">
+                            <div class="small text-muted">Weight</div>
+                            <div class="fw-bold">{{ visit.triage_vitals.weight|default:"-" }} kg</div>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                <p class="small text-muted mb-0">No vitals recorded for this visit.</p>
+            {% endif %}
+        </div>
+
+        <!-- Lab Results for Current Visit -->
+        <div class="card-hms p-3 mb-3">
+            <h6 class="fw-bold mb-2">Current Lab Results</h6>
+            {% for order in visit.lab_orders.all %}
+                <div class="border rounded-2 p-2 mb-2">
+                    <div class="d-flex justify-content-between">
+                        <strong class="small">{{ order.test_name }}</strong>
+                        {% if order.is_completed %}
+                            <span class="badge bg-success-subtle text-success-emphasis">Done</span>
+                        {% else %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis">Pending</span>
+                        {% endif %}
+                    </div>
+                    {% if order.result_notes %}
+                        <div class="small mt-1 text-body-secondary">{{ order.result.nortes }}</div>
+                    {% endif %}
+                </div>
+            {% empty %}
+                <p class="small text-muted mb-0">No lab orders on this visit.</p>
+            {% endfor %}
+        </div>
+
+        <!-- Past Medical History -->
+        <div class="card-hms p-3">
+            <h6 class="fw-bold mb-2">Previous Visits ({{ local_history.count }})</h6>
+            {% for past in local_history %}
+                <div class="border-bottom pb-2 mb-2 small">
+                    <div class="fw-semibold">{{ past.created_at|date:"d M Y" }}</div>
+                    <div class="text-muted">Diagnosis: {{ past.final_diagnosis|default:"Not recorder" }}</div>
+                </div>
+            {% empty %}
+                <p class="small text-muted mb-0">First visit at this facility.</p>
+            {% endfor %}
+
+            {% if shared_external_history %}
+                <hr>
+                <h6 class="fw-bold text-teal small mb-2">Shared Records From other Hospitals</h6>
+                {% for ext in shared_external_history %}
+                    <div class="border-bottom pb-2 mb-2 small">
+                        <div class="fw-semibold">{{ ext.hospital.name }} ({{ ext.created_at|date:"d M Y" }})</div>
+                        <div class="text-muted">Diagnosis: {{ ext.final_diagnosis|default:"N/A" }}</div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
