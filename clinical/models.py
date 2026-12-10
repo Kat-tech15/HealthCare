@@ -47,13 +47,13 @@ class Visit(models.Model):
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='TRIAGE')
 
     # clinical Data (Protected by role in Views)
-    chief_complainant = models.TextField(blank=True)
+    chief_complaint = models.TextField(blank=True)
     triage_vitals = models.JSONField(default=dict, blank=True) # e.g., {"bp": "120/80", "temp": "36.8", "weight":"70"}
     doctor_notes = models.TextField(blank=True)
     final_diagnosis = models.TextField(blank=True)
 
     # Cross-Hospital Privacy Gate
-    conset_granted_to_other_hospitals = models.BooleanField(default=False)
+    consent_granted_to_other_hospitals = models.BooleanField(default=False)
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

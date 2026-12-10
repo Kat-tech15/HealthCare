@@ -15,7 +15,7 @@ class Hospital(models.Model):
     mpesa_consumer_key = models.CharField(max_length=255, blank=True)
     mpesa_consumer_secret = models.CharField(max_length=255, blank=True)
     mpesa_passkey = models.CharField(max_length=255, blank=True)
-    require_upfornt_consultation = models.BooleanField(default=True)
+    require_upfront_consultation = models.BooleanField(default=True)
 
     is_active = models.BooleanField(default=True)
     created_at = models.DateField(auto_now_add=True)

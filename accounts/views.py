@@ -1,7 +1,8 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login
-from django.contrib.auth.views import LoginView
-from django.db import Sum, Count, IntegrityError
+from django.contrib.auth.views import LoginView, LogoutView
+from django.db.models import Sum, Count
+from django.db import IntegrityError
 from django.utils import timezone
 from django.contrib import messages
 from django.views import View
@@ -55,7 +56,10 @@ class StaffLoginView(View):
         
         login(request, user)
         messages.success(request, f"Welcome back, {user.get_full_name() or user.username}")
-        return redirect(get_role_redirect_url)
+        return redirect(get_role_redirect_url(user))
+
+class StaffLogoutView(LogoutView):
+    next_page = 'staff_login'
 
 class HospitalAdminRegisterStaffView(HospitalRoleRequiredMixin, View):
     """Allows a Hospital Admin to register new staff accounts strictly under their own hospital."""
@@ -91,7 +95,7 @@ class HospitalAdminRegisterStaffView(HospitalRoleRequiredMixin, View):
         valid_roles = {r[0] for r in self.ALLOWED_STAFF_ROLES}
         if role not in valid_roles:
             messages.error(request, "Invalid staff roles selected.")
-            return render('register_hospital_staff')
+            return redirect('register_hospital_staff')
 
         if len(password) < 8:
             messages.error(request, "Password must be at least 8 chatacters long.")
@@ -115,7 +119,7 @@ class HospitalAdminRegisterStaffView(HospitalRoleRequiredMixin, View):
             )                      
         except IntegrityError:
             messages.error(request, f"The username '{username}' is alredy taken. Choose another.")
-            return redirect('register_hospital_staff') 
+        return redirect('register_hospital_staff') 
 
 class ToggleStaffActiveStatusView(HospitalRoleRequiredMixin, View):
     """Lets a Hospital Admin suspend or reactivate a staff member in their hospital."""

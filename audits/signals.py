@@ -1,6 +1,6 @@
 from django.db.models.signals import post_save
 from django.dispatch import receiver
-from clinical.models import Visit, LabOrder
+from clinical.models import Visit, LabOrder, Prescription
 from payments.models import Payment
 from .models import AuditLog
 

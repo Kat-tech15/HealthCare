@@ -1,4 +1,4 @@
-{% extemds 'base.html' %}
+{% extends 'base.html' %}
 {% block title %}Invoice {{ invoice.invoice_number }} | {{ request.user.hospital.name }}{% endblock %}
 
 {% block content %}

@@ -5,7 +5,7 @@ from accounts.permissions import HospitalRoleRequiredMixin
 from billing.models import Invoice
 from clinical.models import Visit
 from audits.services import log_patient_access
-from .services import render_pdf_response
+#from .services import render_pdf_response
 
 class DownloadInvoiceReceiptPDFView(HospitalRoleRequiredMixin ,View):
     """Allows Cashiers, Receptionists, and Hospital Admins to print/download official receipts."""

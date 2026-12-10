@@ -8,7 +8,7 @@ from django.utils.decorators import method_decorator
 from django.utils import timezone
 from django.contrib import messages
 from django.db import transaction
-from accounts.permissions import HospitalRoleRequireMixin
+from accounts.permissions import HospitalRoleRequiredMixin
 from accounts.services import normalize_kenyan_phone
 from billing.models import Invoice
 from .models import Payment
@@ -25,7 +25,7 @@ def sync_visit_status_after_payment(invoice: Invoice):
         visit.save()
 
 
-class InitiateSTKPushView(HospitalRoleRequireMixin,View):
+class InitiateSTKPushView(HospitalRoleRequiredMixin,View):
     """Cashier or Receptionist triggers M-pesa prompt for the current balance_due."""
     allowed_roles =['RECEPTIONIST', 'CASHIER', 'HOSPITAL_ADMIN']
 
@@ -133,7 +133,7 @@ class MpesaC2BConfirmationView(View):
             sync_visit_status_after_payment(invoice)
         return JsonResponse({"ResultCode": 0, "ResultDesc": "Accepted"})
 
-class RecordInsuranceOrSHAPaymentView(HospitalRoleRequireMixin, View):
+class RecordInsuranceOrSHAPaymentView(HospitalRoleRequiredMixin, View):
     """Record SHA or Private Insurance coverange split, leaving only co-pay for M-pesa"""
     allowed_roles = ['CASHIER', 'HOSPITAL_ADMIN']
 

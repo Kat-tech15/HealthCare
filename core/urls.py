@@ -25,9 +25,9 @@ urlpatterns = [
     path('', RedirectView.as_view(pattern_name='patient_login', permanent=False)),
 
     path('accounts/', include('accounts.urls')),
-    path('audits/', include('audits.urls/')),
-    path('billing/', include('billing.urls/')),
-    path('clinical/', include('clinical.urls/')),
+    path('audits/', include('audits.urls')),
+    path('billing/', include('billing.urls')),
+    path('clinical/', include('clinical.urls')),
     path('documents/', include('documents.urls')),
-    path('payments/', include('payments.urls/')),
+    path('payments/', include('payments.urls')),
 ]

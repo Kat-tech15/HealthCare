@@ -1,5 +1,6 @@
+{% load django_bootstrap5 %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,11 +10,10 @@
         (function() {
             const savedTheme = localStorage.getItem('hms-theme') || 'light';
             document.documentElement.setAttribute('data-bs-theme', savedTheme);
-        }) ();
+        })();
     </script>
     
-    <link href="https://jsdelivr.net" rel="stylesheet">
-    <link href="https://jsdelivr.net" rel="stylesheet">
+    {% bootstrap_css %}
 
     <style>
         :root {
@@ -26,7 +26,7 @@
             --bs-body-bg: #f4f7f9;
             --bs-body-color: #1e293b;
             --hms-card-bg: #ffffff;
-            --hms-border: #e228f0;
+            --hms-border: #e2e8f0; /* Soft slate border */
         }
 
         [data-bs-theme="dark"] {
@@ -81,8 +81,9 @@
             color: var(--hms-primary) !important;
         }
     </style>
-    {% block extra_css%}{% endblock %}
+    {% block extra_css %}{% endblock %}
 </head>
+{% bootstrap_javascript %}
 <body class="d-flex flex-column min-vh-100">
     <nav class="navbar navbar-expand-lg navbar-hms sticky-top py-2">
         <div class="container">
@@ -90,7 +91,7 @@
                 <span class="brand-badge"><i class="bi bi-heart-pulse-fill"></i></span>
                 <span>
                     {% if request.user.is_authenticated and request.user.hospital %}
-                      {{ request.user.hospital.name}}
+                        {{ request.user.hospital.name }}
                     {% else %}
                         AfyaCore <span class="text-teal">Health</span>
                     {% endif %}
@@ -98,23 +99,23 @@
             </a>
 
             <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#hmsNavbar">
-                <span class="nav-toggle-icon"></span>
+                <span class="navbar-toggler-icon"></span>
             </button>
 
             <div class="collapse navbar-collapse" id="hmsNavbar">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3">
                     {% if request.user.is_authenticated %}
                         {% if request.user.role == 'HOSPITAL_ADMIN' %}
-                            <li class="nav-item"><a href="{% url 'hospital_admin_dashboard'%}" class="nav-link">Overview</a></li>
-                            <li class="nav-item"><a href="{% url 'register_hospital_staff'%}" class="nav-link">Staff</a></li>
-                            <li class="nav-item"><a href="{% url 'hospital_audit_logs'%}" class="nav-link">Logs</a></li>
+                            <li class="nav-item"><a href="{% url 'hospital_admin_dashboard' %}" class="nav-link">Overview</a></li>
+                            <li class="nav-item"><a href="{% url 'register_hospital_staff' %}" class="nav-link">Staff</a></li>
+                            <li class="nav-item"><a href="{% url 'hospital_audit_logs' %}" class="nav-link">Logs</a></li>
                         {% elif request.user.role == 'RECEPTIONIST' %}
                             <li class="nav-item"><a href="{% url 'reception_dashboard' %}" class="nav-link">Reception</a></li>
                             <li class="nav-item"><a href="{% url 'checkout_queue' %}" class="nav-link">Payments</a></li>
                         {% elif request.user.role == 'NURSE' %}
                             <li class="nav-item"><a href="{% url 'triage_queue' %}" class="nav-link">Triage Queue</a></li>
                         {% elif request.user.role == 'DOCTOR' %}
-                            <li class="nav-item"><a href="{% url 'doctor_queue' %}" class="-nav-link">Doctor Queue</a></li>
+                            <li class="nav-item"><a href="{% url 'doctor_queue' %}" class="nav-link">Doctor Queue</a></li>
                         {% elif request.user.role == 'LAB_TECH' %}
                             <li class="nav-item"><a href="{% url 'lab_queue' %}" class="nav-link">Lab Orders</a></li>
                         {% elif request.user.role == 'PHARMACIST' %}
@@ -128,21 +129,21 @@
                 </ul>
 
                 <div class="d-flex align-items-center gap-2">
-                    <!--- Theme Toggle Button -->
-                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="themeToggleBtn" title="switch Theme">
+                    <!-- Theme Toggle Button -->
+                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="themeToggleBtn" title="Switch Theme">
                         <i class="bi bi-moon-stars-fill" id="themeIcon"></i>
                         <span class="ms-1 d-none d-sm-inline" id="themeLabel">Dark</span>
                     </button>
 
                     {% if request.user.is_authenticated %}
-                        <span class="badge bg-secondary-subtle text-body border px-2 py-2 d-none d-dm-inline">
+                        <span class="badge bg-secondary-subtle text-body border px-2 py-2 d-none d-md-inline">
                             {{ request.user.get_role_display }}
                         </span>
                         <form method="post" action="{% url 'staff_logout' %}" class="d-inline">
                             {% csrf_token %}
-                        <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
-                            <i class="bi bi-box-arrow-right"></i>Logout
-                        </button>
+                            <button type="submit" class="btn btn-outline-danger btn-sm rounded-pill px-3">
+                                <i class="bi bi-box-arrow-right me-1"></i>Logout
+                            </button>
                         </form>
                     {% elif request.session.authenticated_patient_id %}
                         <form action="{% url 'patient_logout' %}" method="post" class="d-inline">
@@ -156,38 +157,39 @@
     </nav>
 
     <!-- Django Flash Messages -->
-     <div class="container mt-3">
+    <div class="container mt-3">
         {% if messages %}
             {% for message in messages %}
-            <div class="alert alert-{{ message.tags|default:'info'}} alert-dismissable fade show rounded-3 shadow-sm" role="alert">
-                {{ message }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        {% endfor %}
-    {% endif %}
-     </div>
+                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3 shadow-sm" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
 
-     <!-- Main Page Content -->
-      <main class="container my-4 flex-grow-1">
+    <!-- Main Page Content -->
+    <main class="container my-4 flex-grow-1">
         {% block content %}{% endblock %}
-      </main>
+    </main>
 
-      <footer class="py-3 text-center text-muted small border-top" style="border-color:  var(--hms-border) !important;">
-        AfyaCore Multi-Hospital clinical & Billing Platform &bull; Secure Health Records
-      </footer>
+    <footer class="py-3 text-center text-muted small border-top" style="border-color: var(--hms-border) !important;">
+        AfyaCore Multi-Hospital Clinical & Billing Platform &bull; Secure Health Records
+    </footer>
 
-      <script src="https://jsdelivr.net"></script>
-      <script>
+    <!-- Full Bootstrap 5.3 JS Bundle -->
+    <script src="https://jsdelivr.net"></script>
+    <script>
         const themeToggleBtn = document.getElementById('themeToggleBtn');
         const themeIcon = document.getElementById('themeIcon');
         const themeLabel = document.getElementById('themeLabel');
 
         function updateThemeUI(theme) {
-            if (theme == 'dark') {
+            if (theme === 'dark') {
                 themeIcon.className = 'bi bi-sun-fill text-warning';
                 themeLabel.textContent = 'Light';
             } else {
-                themeIcon.className = 'bi bi-moon-star-fill';
+                themeIcon.className = 'bi bi-moon-stars-fill';
                 themeLabel.textContent = 'Dark';
             }
         }
@@ -196,12 +198,12 @@
 
         themeToggleBtn.addEventListener('click', () => {
             const current = document.documentElement.getAttribute('data-bs-theme');
-            const next = current == 'light' ? 'dark': 'light';
+            const next = current === 'light' ? 'dark' : 'light';
             document.documentElement.setAttribute('data-bs-theme', next);
             localStorage.setItem('hms-theme', next);
             updateThemeUI(next);
         });
-      </script>
-      {% block extra_js %}{% endblock %}
+    </script>
+    {% block extra_js %}{% endblock %}
 </body>
 </html>

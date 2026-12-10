@@ -31,7 +31,7 @@
                             {{ visit.patient.patient_number }} &bull; {{ visit.patient.get_gender_display }}
                         </div>
                         {% if visit.chief_complaint %}
-                            <div class="small mt-1 text-body-secondary"><strong>Complaint:</strong>{{ visit.chief_complaint|truncate:60 }}</div>
+                            <div class="small mt-1 text-body-secondary"><strong>Complaint:</strong>{{ visit.chief_complaint|truncatechars:60 }}</div>
                         {% endif %}
                     </td>
                     <td class="small">

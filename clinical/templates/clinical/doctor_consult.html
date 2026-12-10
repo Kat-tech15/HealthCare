@@ -8,7 +8,7 @@
         <p class="text-muted small mb-0">
             ID: <strong>{{ visit.patient.patient_number }}</strong> &bull;
             Gender: <strong>{{ visit.patient.get_gender_display }}</strong> &bull;
-            Allergies: <span class="text-danger fw-semibold">{{ visit.patient.allergies|defautl:"None recorded" }}</span>
+            Allergies: <span class="text-danger fw-semibold">{{ visit.patient.allergies|default:"None recorded" }}</span>
         </p>
     </div>
     <div class="d-flex gap-2">

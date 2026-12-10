@@ -39,7 +39,7 @@ class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
     def post(self, request):
         ServiceCatalog.objects.create(
             hospital=request.user.hospital,
-            cateqory=request.POST.get('category'),
+            category=request.POST.get('category'),
             name=request.POST.get('name'),
             price=request.POST.get('price'),
             is_active=True

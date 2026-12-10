@@ -34,7 +34,7 @@
                     <select name="role" class="form-select" required>
                         {% for value, label in role_choices %}
                             <option value="{{ value}}">{{ label }}</option>
-                        {% enfor %}
+                        {% endfor %}
                     </select>
                 </div>
 
@@ -50,7 +50,7 @@
 
                 <div class="mb-4">
                     <label class="form-label small fw-medium">Temporary Password</label>
-                    <input type="password" name="password" class="form-control" minlength="8" placeholder="Min. 8 characters" required>
+                    <input type="password" name="password" class="form-control" minlength="8" placeholder="********" required>
                 </div>
 
                 <button type="submit" class="btn btn-teal w-100">Create Staff Account</button>

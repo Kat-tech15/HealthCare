@@ -9,9 +9,9 @@ https://docs.djangoproject.com/en/6.1/topics/settings/
 For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
-
+import os
 from pathlib import Path
-
+from django.contrib.messages import constants as messages
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django_bootstrap5',
     'accounts',
     'audits',
     'billing',
@@ -48,20 +49,12 @@ INSTALLED_APPS = [
 
 AUTH_USER_MODEL ='accounts.User'
 LOGIN_URL = '/accounts/staff/login/'
+LOGOUT_REDIRECT_URL= '/accounts/staff/login/'
 
-# Africa's Talking SMS Settings (load from environment variables in production)
-AT_USERNAME = 'sandbox'
-AT_API_KEY = 'your-africas-talking-api-key'
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 8}},
+]
 
-# Session & Cookie Security (15-minute auto-logout for inactive medical terminals)
-SESSION_COOKIE_AGE = 900
-SESSION_SAVE_EVERY_REQUEST = True
-SESSION_EXPIRY_AT_BROWSER_CLOSE=True
-
-# Enforce HTTPS & secure cookies in production
-SECURE_SSL_REDIRECT = not DEBUG
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
@@ -136,10 +129,37 @@ USE_I18N = True
 USE_TZ = True
 
 
+
+# Africa's Talking SMS Settings (load from environment variables in production)
+AT_USERNAME = 'sandbox'
+AT_API_KEY = 'your-africas-talking-api-key'
+
+# Session & Cookie Security (15-minute auto-logout for inactive medical terminals)
+SESSION_COOKIE_AGE = 900
+SESSION_SAVE_EVERY_REQUEST = True
+SESSION_EXPIRY_AT_BROWSER_CLOSE=True
+
+# Enforce HTTPS & secure cookies in production
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles/'
+STATICFILES_DIRS = [BASE_DIR / 'static'] if (BASE_DIR / 'static').exists() else []
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# MapDjango Message Tags to Bootstrap 5 Laert Classes (fixes 'error'-> 'alert-danger')
+MESSAGE_TAGS = {
+    messages.DEBUG: 'secondary',
+    messages.INFO: 'info',
+    messages.SUCCESS: 'success',
+    messages.WARNING: 'warning',
+    messages.ERROR: 'danger',
+}
 
 
 # Email

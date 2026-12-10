@@ -12,7 +12,7 @@ class HospitalAuditLogView(HospitalRoleRequiredMixin, ListView):
 
     def get_queryset(self):
         # Automatically filtered to request.user.hospital by HospitalRoleRequiredMixin
-        qs = super().get_queryser().select_related('staff', 'patient')
+        qs = super().get_queryset().select_related('staff', 'patient')
 
         patient_query = self.request.GET.get('patient')
         staff_id = self.request.GET.get('staff')

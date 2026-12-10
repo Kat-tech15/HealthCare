@@ -1,3 +1,6 @@
 from django.contrib import admin
+from .models import ServiceCatalog, Invoice, BillItem
 
-# Register your models here.
+admin.site.register(ServiceCatalog)
+admin.site.register(Invoice)
+admin.site.register(BillItem)
