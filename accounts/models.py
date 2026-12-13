@@ -2,8 +2,15 @@ from django.db import models
 import uuid
 import random
 from datetime import timedelta
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, UserManager
 from django.utils import timezone
+
+class CustomUserManager(UserManager):
+    def create_superuser(self, username, email=None, password=None, **extra_fileds):
+        extra_fileds.setdefault('role', 'SUPERUSER')
+        extra_fields.setdefault('is_staff', True)
+        extra_fields.setdefault('is_superuser', True)
+        return super().create_superuser(username, email=email, password=password, **extra_fields)
 
 class Hospital(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -50,11 +57,11 @@ class OTPverification(models.Model):
                                choices=[('PATIENT_LOGIN', 'Patient Portal Login'), ('RECORD_CONSET', 'Cross Hospital Access')], default="PATIENT_LOGIN")
     is_verified = models.BooleanField(default=False)
     attempts = models.PositiveSmallIntegerField(default=0)
-    expires_at = models.DateField(auto_now_add=True)
+    expires_at = models.DateTimeField()
 
     def save(self, *args, **kwargs):
         if not self.code:
-            self.code = f"{random.randint(100000 - 999999)}"
+            self.code = f"{random.randint(100000, 999999)}"
         if not self.expires_at:
             self.expires_at = timezone.now() + timedelta(minutes=3)
         super .save(*args, **kwargs)

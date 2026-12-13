@@ -38,6 +38,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django_bootstrap5',
+    'django_bootstrap_icons',
     'accounts',
     'audits',
     'billing',
@@ -149,7 +150,7 @@ CSRF_COOKIE_SECURE = not DEBUG
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles/'
-STATICFILES_DIRS = [BASE_DIR / 'static'] if (BASE_DIR / 'static').exists() else []
+STATICFILES_DIRS = [BASE_DIR / 'static'] 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # MapDjango Message Tags to Bootstrap 5 Laert Classes (fixes 'error'-> 'alert-danger')

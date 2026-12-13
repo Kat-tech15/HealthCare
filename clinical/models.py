@@ -72,7 +72,7 @@ class LabOrder(models.Model):
     test_name = models.CharField(max_length=255)
     result_notes = models.TextField(blank=True)
     is_completed = models.BooleanField(default=False)
-    comleted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='completed_labs')
+    completed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='completed_labs')
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True, blank=True)
 

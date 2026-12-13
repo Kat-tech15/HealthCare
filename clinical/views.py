@@ -164,7 +164,7 @@ class DoctorQueueView(HospitalRoleRequiredMixin, View):
     def get(self, request):
         qs = Visit.objects.filter(hospital=request.user.hospital, status='DOCTOR')
         if request.user.role == 'DOCTOR':
-            qs = qs.filter(Q(assigned_doctor=request.user) | Q(assigned_doctor_isnull=True))
+            qs = qs.filter(Q(assigned_doctor=request.user) | Q(assigned_doctor__isnull=True))
 
         lab_services = ServiceCatalog.objects.filter(
             hospital=request.user.hospital, category='LAB', is_active=True
@@ -293,7 +293,7 @@ class LabQueueView(HospitalRoleRequiredMixin, View):
     def get(self, request):
         qs = LabOrder.objects.filter(hospital=request.user.hospital, is_completed=False)
         if request.user.role == 'LAB_TECH':
-            qs = qs.filter(Q(assigned_lab_tech=request.user) | Q(assigned_lab_tech_isnull=True))
+            qs = qs.filter(Q(assigned_lab_tech=request.user) | Q(assigned_lab_tech__isnull=True))
 
         return render(request, 'clinical/lab_queue.html', {
             'pending_orders': qs.select_related('visit__patient', 'ordered_by', 'assigned_lab_tech').order_by('created_at')
