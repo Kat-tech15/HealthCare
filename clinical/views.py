@@ -9,10 +9,11 @@ from accounts.permissions import HospitalRoleRequiredMixin
 from accounts.services import normalize_kenyan_phone
 from billing.models import Invoice, BillItem, ServiceCatalog
 from .models import Patient, Visit, LabOrder, Prescription
+from accounts.models import User
 
 class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
     """Shows patient search bar, new check-in form, and today's active hospital visits."""
-    allowed_roles = ['RECEPTIONIST', 'HOSPITAL_ADMIN']
+    allowed_roles = ['RECEPTIONIST', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
         hospital = request.user.hospital
@@ -31,14 +32,20 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
         active_visits = (
             Visit.objects.filter(hospital=hospital)
             .exclude(status='COMPLETED')
-            .select_related('patient', 'invoice')
+            .select_related('patient', 'invoice', 'assigned_nurse', 'assigned_doctor')
             .order_by('-created_at')
         )
+
+        # Fetch active nurses and doctors for assignment dropdowns
+        nurses = User.objects.filter(hospital=hospital, role='NURSE', is_active=True)
+        doctors = User.objects.filter(hospital=hospital, role='DOCTOR', is_active=True)
 
         return render(request, 'clinical/reception_dashboard.html', {
             'query': query,
             'search_results': search_results,
             'active_visits': active_visits,
+            'nurses': nurses,
+            'doctors': doctors,
         })
 
 
@@ -48,11 +55,12 @@ class ReceptionCheckInView(HospitalRoleRequiredMixin, View):
     or registers a new one, creates a visit, and opens an invoice.
     """
 
-    allowed_roles = ['RECEPTIONIST', 'HOSPITAL_ADMIN']
+    allowed_roles = ['RECEPTIONIST', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     @transaction.atomic
     def post(self, request):
         hospital = request.user.hospital
+        patient_id = request.POST.get('patient_id')
         phone = normalize_kenyan_phone(request.POST.get('phone', ''))
         national_id = request.POST.get('national_id') or None
         full_name = request.POST.get('full_name')
@@ -60,21 +68,38 @@ class ReceptionCheckInView(HospitalRoleRequiredMixin, View):
         sha_number =  request.POST.get('sha_number')
 
         #1. Get or create global patient profile
-        patient, created = Patient.objects.get_or_create(
-            phone=phone,
-            defaults={
-                'full_name': full_name,
-                'national_id': national_id,
-                'gender': gender,
-                'sha_number': sha_number,
-            }
-        )
+        patient = None
+        if patient_id:
+            patient = Patient.objects.filter(id=patient_id).first()
+        elif national_id:
+            existing_by_id = Patient.objects.filter(national_id=national_id).first()
+            if existing_by_id:
+                messages.error(
+                    request,
+                    f"National ID {national_id} is already registered to {existing_by_id.full_name}. Select them from search instead."
+                )
+        return redirect('reception_dashboard')
+
+
+        if not patient:
+            patient = Patient.objects.create(
+                full_name=full_name,
+                phone=phone,
+                national_id=national_id,
+                gender=gender,
+                sha_number=sha_number
+            )
 
         #2. Set initial status based on hospital's upfront payment rule
         initial_status = 'AWAITING_PAYMENT' if hospital.require_upfront_consultation else 'TRIAGE'
+        nurse_id = request.POST.get('assigned_nurse_id') or None
+        doctor_id = request.POST.get('assigned_doctor_id') or None
+
         visit = Visit.objects.create(
             hospital=hospital,
             patient=patient,
+            assigned_nurse_id=nurse_id,
+            assigned_doctor_id=doctor_id,
             status=initial_status,
             chief_complaint=request.POST.get('chief_complaint', '')
         )
@@ -103,13 +128,16 @@ class TriageQueueView(HospitalRoleRequiredMixin, View):
     allowed_roles = ['NURSE', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
-        queue = (
-            Visit.objects.filter(hospital=request.user.hospital, status='TRIAGE')
-            .select_related('patient')
-            .order_by('updated_at')
-        )
-        return render(request, 'clinical/triage_queue.html', {'queue': queue})
+        qs = Visit.objects.filter(hospital=request.user.hospital, status='TRIAGE')
+        if request.user.role == 'NURSE':
+            qs = qs.filter(Q(assigned_nurse=request.user) | Q(assigned_nurse_isnull=True))
 
+        doctors = User.objects.filter(hospital=request.user.hospital, role='DOCTOR', is_active=True)
+        return render(request, 'clinical/triage_queue.html', {
+            'queue': qs.select_related('patient', 'assigned_nurse', 'assigned_doctor').order_by('updated_at'),
+            'doctors': doctors,
+        })
+    
     def post(self, request, visit_id):
         visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
         Visit.triage_vitals = {
@@ -118,6 +146,12 @@ class TriageQueueView(HospitalRoleRequiredMixin, View):
             'weight': request.POST.get('weight', ''),
             'pulse': request.POST.get('pulse', ''),
         }
+
+        # Allow nurse to assign/confirm the doctor after taking vitals
+        doctor_id = request.POSRT.get('assigned_doctor_id')
+        if doctor_id:
+            visit.assigned_doctor_id
+
         visit.status = 'DOCTOR'
         visit.save()
         messages.success(request, f"Vitals for {visit.patient.full_name} saved and sent to Doctor.")
@@ -128,16 +162,15 @@ class DoctorQueueView(HospitalRoleRequiredMixin, View):
     allowed_roles = ['DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
-        queue = (
-            Visit.objects.filter(hospital=request.user.hospital, status='DOCTOR')
-            .select_related('patient', 'invoice')
-            .order_by('updated_at')
-        )
+        qs = Visit.objects.filter(hospital=request.user.hospital, status='DOCTOR')
+        if request.user.role == 'DOCTOR':
+            qs = qs.filter(Q(assigned_doctor=request.user) | Q(assigned_doctor_isnull=True))
+
         lab_services = ServiceCatalog.objects.filter(
             hospital=request.user.hospital, category='LAB', is_active=True
         )
         return render(request, 'clinical/doctor_queue.html', {
-            'queue': queue,
+            'queue': qs.select_related('patient', 'invoice', 'assigned_doctor').order_by('updated_at'),
             'lab_services': lab_services,
         })
 
@@ -175,13 +208,25 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
         visit.final_diagnosis = request.POST.get('final_diagnosis', '')
 
         # 1. Add Lab Order & automatically append cost to patient's open Invoice
+
+        lab_techs = User.objects.filter(
+            hospital=request.user.hospital, role='LAB_TECH', is_active=True
+        )
+
         lab_service_id = request.POST.get('lab_service_id')
+        assigned_lab_tech_id = request.POST.get('assigned_lab_tech_id') or None
+
+        if action == 'SEND_TO_LAB' and not lab_service_id:
+            messages.error(request, "Please select a lab test from the dropdown before sending the patient to lab.")
+            return redirect('doctor_consult', visit_id=visit_id)
+        
         if lab_service_id:
             lab_service = get_object_or_404(ServiceCatalog, id=lab_service_id, hospital=request.user.hospital)
             LabOrder.objects.create(
                 visit=visit,
                 hospital=request.user.hospital,
                 ordered_by=request.user,
+                assigned_lab_tech_id=assigned_lab_tech_id,
                 test_name=lab_service.name
             )
             BillItem.objects.create(
@@ -246,16 +291,17 @@ class LabQueueView(HospitalRoleRequiredMixin, View):
     allowed_roles = ['LAB_TECH', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
-        pending_orders = (
-            LabOrder.objects.filter(hospital=request.user.hospital, is_completed=False)
-            .select_related('visit__patient', 'ordered_by')
-            .order_by('created_at')
-        )
-        return render(request, 'clinical/lab_queue.html', {'pending_orders': pending_orders})
+        qs = LabOrder.objects.filter(hospital=request.user.hospital, is_completed=False)
+        if request.user.role == 'LAB_TECH':
+            qs = qs.filter(Q(assigned_lab_tech=request.user) | Q(assigned_lab_tech_isnull=True))
+
+        return render(request, 'clinical/lab_queue.html', {
+            'pending_orders': qs.select_related('visit__patient', 'ordered_by', 'assigned_lab_tech').order_by('created_at')
+        })
 
 class PharmacyQueueView(HospitalRoleRequiredMixin, View):
     """Pharmacist dispenses prescribed drugs, adds drug cost to Invoice, and routes to checkout."""
-    allowed_roles = ['PHARMACIST', 'HOSPITAL_ADMIN']
+    allowed_roles = ['PHARMACIST', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
         queue = (

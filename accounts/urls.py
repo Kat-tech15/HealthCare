@@ -3,6 +3,8 @@ from django.contrib.auth.views import LogoutView
 from . import views
 
 urlpatterns = [
+    path('platform/dashboard/', views.PlatformOwnerDashboardView.as_view(), name='platform_owner_dashboard'),
+    path('platform/hospital/<uuid:hospital_id>/toggle/', views.ToggleHospitalStatusView.as_view(), name='toggle_hospital_status'),
     path('staff/login/', views.StaffLoginView.as_view(), name='staff_login'),
     path('staff/logout/', views.StaffLogoutView.as_view(next_page='staff_login'), name='staff_logout'),
     path('hospital-admin/staff/', views.HospitalAdminRegisterStaffView.as_view(), name='register_hospital_staff'),

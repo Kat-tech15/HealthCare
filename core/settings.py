@@ -25,7 +25,7 @@ SECRET_KEY = 'django-insecure-trkfyj50$%wjub@xmk*_1ou0fg&wgt0^pwdkz0y9ou=^9gebkw
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['127.0.0.1', ]
 
 
 # Application definition
@@ -142,7 +142,7 @@ SESSION_EXPIRY_AT_BROWSER_CLOSE=True
 # Enforce HTTPS & secure cookies in production
 SECURE_SSL_REDIRECT = not DEBUG
 SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG 
 
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/

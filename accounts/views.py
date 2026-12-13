@@ -2,22 +2,23 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db.models import Sum, Count
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.contrib import messages
 from django.views import View
-from .models import User,OTPverification
+from .models import User,OTPverification, Hospital
 from .services import send_patient_otp, normalize_kenyan_phone
 from .permissions import HospitalRoleRequiredMixin
 from clinical.models import Patient, Visit
 from payments.models import Payment
 from billing.models import ServiceCatalog
+from django.core.exceptions import PermissionDenied
 
 
 def get_role_redirect_url(user: User) -> str:
     """Routes each authenticated staff memeber straight to their department queue."""
     role_redirects = {
-        'SUPERUSER': '/admin/',
+        'SUPERUSER': '/accounts/platform/dashboard/',
         'HOSPITAL_ADMIN': '/accounts/hospital-admin/dashboard/',
         'RECEPTIONIST': '/clinical/reception/',
         'NURSE': '/clinical/triage/',
@@ -27,6 +28,66 @@ def get_role_redirect_url(user: User) -> str:
         'CASHIER': '/billing/checkout/',
     }
     return role_redirects.get(user.role, '/')
+class SuperuserRequiredMixin:
+    """Strictly locks the view to the Platform Superuser."""
+    def dispatch(sefl, request, *args, **kwargs):
+        if not request.user.is_authenticated or request.user.role != 'SUPERUSER':
+            raise PermissionDenied("Platform Superuser access denied.")
+        return super().dispatch(request, *args, **kwargs)
+
+class PlatformOwnerDashboardView(SuperuserRequiredMixin, View):
+    """Allows the Platform Superuser to onboard hospitals & assign Hospital Admins."""
+    template_name = 'accounts/platform_owner_dashboard.html'
+
+    def get(self, request):
+        hospitals = Hospital.objects.prefetch_related('staff').order_by('-created_at')
+        return render(request, self.template_name, {'hospitals': hospitals})
+
+    @transaction.atomic
+    def post(self, request):
+        # 1. Create the Hospital
+        hosp_name = request.POST.get('hospital_name', '').strip()
+        location = request.POST.get('location', '').strip()
+        hosp_phone = normalize_kenyan_phone(request.POST.get('hospital_phone', ''))
+        paybill = request.POST.get('paybill_or_till', '').strip()
+        upfront = request.POST.get('require_upfront') == 'on'
+
+        # 2. Create its initial Hospital Admin
+        admin_first = request.POST.get('admin_first_name', '').strip()
+        admin_last = request.POST.get('admin_last_name', '').strip()
+        admin_username = request.POST.get('admin_username', '').strip().lower()
+        admin_phone = normalize_kenyan_phone(request.POST.get('admin_phone', ''))
+        admin_password = request.POST.get('admin_password', '')
+
+        if len(admin_password) < 8:
+            messages.error(request, "Password must be atleast 8 characters.")
+            return redirect('platform_owner_dashboard')
+
+        try:
+            hospital = Hospital.objects.create(
+                name=hosp_name,
+                location=location,
+                hospital_phone=hosp_phone,
+                paybill_or_till=paybill,
+                require_upfront_consultation=upfront,
+                is_active=True
+            )
+            messages.success(request, f"Onboarded {hospital.name} with Admin '{admin_username}'.")
+        except IntegrityError:
+            messages.error(request, f"Username '{admin_username}' is already taken.")
+
+        return redirect('platform_owner_dashboard')
+    
+class ToggleHospitalStatusView(SuperuserRequiredMixin, View):
+    """Lets Superuser to suspend or reactivate an entire hospital (e.g., for subscription billing)."""
+    def post(self, request, hospital_id):
+        hospital = get_object_or_404(Hospital, id=hospital_id)
+        hospital.is_active = not hospital_id.is_active
+        hospital.save()
+        state = "activated" if hospital.is_active else "suspended"
+        messages.success(request, f"{hospital.name} has been {state}.")
+        return redirect('platform_owner_dashboard')
+    
 
 class StaffLoginView(View):
     """Direct Username + Password login for hospital staff (no SMS OTP required)."""
@@ -131,8 +192,14 @@ class ToggleStaffActiveStatusView(HospitalRoleRequiredMixin, View):
             messages.error(request, "You cannot suspend your own admin account.")
             return redirect('register_hospital_staff')
 
-            staff_member.is_active = not staff_member.is_active
-            staff_member.save()
+        # Unindented so these run whenever staff_member != request.user
+        staff_member.is_active = not staff_member.is_active
+        staff_member.save()
+
+        state = "activated" if staff_member.is_active else "suspended"
+        messages.success(request, f"Staff account {staff_member.username} has been {state}.")
+        return redirect('register_hospital_staff')
+
             
 
 class CreateHospitalStaffView(HospitalRoleRequiredMixin, View):

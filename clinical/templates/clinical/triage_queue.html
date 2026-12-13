@@ -49,6 +49,17 @@
                         <input type="text" name="pulse" class="form-control form-control-sm" placeholder="e.g. 74" required>
                     </div>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-medium">Route to Specific Doctor</label>
+                    <select name="assigned_doctor_id" class="form-select form-select-sm">
+                        <option value="">-- Any Available Doctor --</option>
+                        {% for d in doctors %}
+                            <option value="{{ d.id }}" {% if visit.assigned_doctor_id == d.id %}selected{% endif %}>
+                                Dr. {{ d.last_name|default:d.username }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
 
                 <button type="submit" class="btn btn-teal btn-sm w-100">
                     Save Vitals & send to Doctor <i class="bi bi-arrow-right ms-1"></i>

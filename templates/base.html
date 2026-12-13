@@ -85,6 +85,8 @@
 </head>
 {% bootstrap_javascript %}
 <body class="d-flex flex-column min-vh-100">
+   
+
     <nav class="navbar navbar-expand-lg navbar-hms sticky-top py-2">
         <div class="container">
             <a href="/" class="navbar-brand d-flex align-items-center gap-2 fw-bold">
@@ -114,8 +116,13 @@
                             <li class="nav-item"><a href="{% url 'checkout_queue' %}" class="nav-link">Payments</a></li>
                         {% elif request.user.role == 'NURSE' %}
                             <li class="nav-item"><a href="{% url 'triage_queue' %}" class="nav-link">Triage Queue</a></li>
+                            <li class="nav-item"><a href="{% url 'reception_dashboard' %}" class="nav-link">Reception</a></li>
                         {% elif request.user.role == 'DOCTOR' %}
                             <li class="nav-item"><a href="{% url 'doctor_queue' %}" class="nav-link">Doctor Queue</a></li>
+                            <li class="nav-item"><a href="{% url 'reception_dashboard' %}" class="nav-link">Reception</a></li>
+                            <li class="nav-item"><a href="{% url 'triage_queue' %}" class="nav-link">Triage Queue</a></li>
+                            <li class="nav-item"><a href="{% url 'pharmacy_queue' %}" class="nav-link">Pharmacy</a></li>
+                            <li class="nav-item"><a href="{% url 'lab_queue' %}" class="nav-link">Lab Orders</a></li>
                         {% elif request.user.role == 'LAB_TECH' %}
                             <li class="nav-item"><a href="{% url 'lab_queue' %}" class="nav-link">Lab Orders</a></li>
                         {% elif request.user.role == 'PHARMACIST' %}
@@ -157,17 +164,22 @@
     </nav>
 
     <!-- Django Flash Messages -->
-    <div class="container mt-3">
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show rounded-3 shadow-sm" role="alert">
-                    {{ message }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+     {% if messages %}
+    <div id="hms-toast-stack" 
+        class="position-fixed end-0 p-3 d-flex flex-column align-items-end gap-2"
+        style="top: 76px; z-index: 1080; pointer-events: none;">
+        {% for messages in messages %}
+            <div class="alert alert-{{message.tags|default:'info'}} alert-dismissible fade show shandow border-0 rounded-3 mb-0 py-2 px-3 hms-auto-alert"
+                role="alert" 
+                style="pointer-events: auto; width: fit-content; max-width: min(440px, 92vw);">
+                <div class="d-flex align-items-center gap-2">
+                    <span>{{ message }}</span>
+                    <button type="button" class="btn-close position-static p-1 ms-2" data-bs-dismiss="alert" aria-label="close"></button>
                 </div>
-            {% endfor %}
-        {% endif %}
+            </div>
+        {% endfor %}
     </div>
-
+    {% endif %}
     <!-- Main Page Content -->
     <main class="container my-4 flex-grow-1">
         {% block content %}{% endblock %}
@@ -180,6 +192,17 @@
     <!-- Full Bootstrap 5.3 JS Bundle -->
     <script src="https://jsdelivr.net"></script>
     <script>
+
+       document.addEventListener('DOMContentLoaded', () => {
+        const alerts = document.querySelectorAll('.hms-auto-alert');
+        alerts.forEach((alertE1) => {
+            setTimeout(() => {
+                alertE1.classList.remove('show');
+                setTimeout(() => alertE1.remove(), 300);
+            }, 4000); // 4000ms = 4 seconds
+        });
+       });
+        
         const themeToggleBtn = document.getElementById('themeToggleBtn');
         const themeIcon = document.getElementById('themeIcon');
         const themeLabel = document.getElementById('themeLabel');
@@ -203,6 +226,8 @@
             localStorage.setItem('hms-theme', next);
             updateThemeUI(next);
         });
+        
+
     </script>
     {% block extra_js %}{% endblock %}
 </body>

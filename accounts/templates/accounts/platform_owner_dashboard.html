@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+{% block title %}Platform Owner Dashboard | AfyaCore HMS{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold mb-0">Platform Hospital Onboarding</h3>
+        <p class="text-muted small mb-0">Register new Healthcare facilities, assign Hospital Admins, and manage subscriptions</p>
+    </div>
+    <span class="badge bg-teal text-white px-3 py-2">{{ hospitals.count }} Registered Hospitals</span>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Onboard Hospital + Admin in One Step -->
+    <div class="col-lg-5">
+        <div class="card-hms p-4">
+            <h5 class="fw-bold mb-3"><i class="bi bi-building-add text-teal me-2"></i>Onboard New Hospital</h5>
+            <form action="{% url 'platform_owner_dashboard' %}" method="post" autocomplete="off">
+                {% csrf_token %}
+                <div class="text-uppercase text-muted fw-semibold small mb-2">1. Facility Details</div>
+                <div class="mb-2">
+                    <input type="text" name="hospital_name" class="form-control form-control-sm" placeholder="Hospital Name (e.g. Katwai clinic)" required>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <input type="text" name="location" class="form-control form-control-sm" placeholder="Location / Town" required>
+                    </div>
+                    <div class="col-6">
+                        <input type="tel" name="hospital_phone" class="form-control form-control-sm" placeholder="0712345678" required>
+                    </div>
+                </div>
+                <div class="mb-2">
+                    <input type="text" name="paybill_or_till" class="form-control form-control-sm" placeholder="M-Pesa Paybill or Till (Optional)">
+                </div>
+                <div class="row g-6 mb-3">
+                    <div class="form-check col-6">
+                        <input type="checkbox" class="form-check-input" name="require_upfront" id="upfrontCheck" checked>
+                        <label for="upfronCheck" class="form-check-label small">Require upfront</label>
+                    </div>
+                    <div class="form-check col-6">
+                        <input type="checkbox" class="form-check-input" name="is_active" id="activeCheck" checked>
+                        <label for="activeCheck" class="form-check-label small">is_active</label>
+                    </div>
+                </div>
+                <hr>
+                <div class="text-uppercase text-muted fw-semibold small mb-2">2. Primary Hospital Admin</div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <input type="text" name="admin_first_name" class="form-control form-control-sm" placeholder="First Name" required>
+                    </div>
+                    <div class="col-6">
+                        <input type="text" name="admin_last_name" class="form-control form-control-sm" placeholder="Last Name">
+                    </div>
+                </div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <input type="text" name="admin_username" class="form-control form-control-sm" placeholder="Admin Username" required>
+                    </div>
+                    <div class="col-6">
+                        <input type="tel" name="admin_phone" class="form-control form-control-sm" placeholder="Admin Phone">
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <input type="password" name="admin_password" class="form-control form-control-sm" minlength="8" placeholder="Temporary Password (min8 chars)" required>
+                </div>
+                <button type="submit" class="btn btn-teal w-100">Create Hospital &amp; Admin Account</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- right Column: Onboarded Hospital List-->
+     <div class="col-lg-7">
+        <div class="card-hms p-4">
+            <h5 class="fw-bold mb-3">Network Facilities</h5>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Hopsital &amp; Location</th>
+                            <th>Assigned Admins</th>
+                            <th>status</th>
+                            <th class="text-end">Control</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for hosp in hospitals %}
+                            <tr>
+                                <td>
+                                    <div fw-bold>{{ hosp.name }}</div>
+                                    <div class="small text-muted">{{ hosp.location }} &bull; {{ hosp.phone }}</div>
+                                    <div></div>
+                                </td>
+                                <td class="small">
+                                    {% for member in hosp.staff.all %}
+                                        {% if member.role == 'HOSPITAL_ADMIN' %}
+                                            <span class="badge bg-secondary-subtle text-body border">{{ member.username }}</span>
+                                        {% endif %}
+                                    {% endfor %}
+                                </td>
+                                <td>
+                                    {% if hosp.is_active %}
+                                        <span class="badge bg-success-subtle text-success-emphasis">Active</span>
+                                    {% else %}
+                                        <span class="badge bg-danger-subtle text-danger-emphasis">Suspended</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <form action="{% url 'toggle_hospital_status' hosp.id %}" method="post" class="d-inline">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm {% if hosp.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                                            {% if hosp.is_active %}Suspend{% else %}Activate{% endif %}
+                                        </button>
+                                    </form>
+                                </td>                                
+                            </tr>
+                        {% empty %}
+                         <tr>
+                            <td colspan="4" class="text-center text-muted py-4">No hospitals onboarded yet.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

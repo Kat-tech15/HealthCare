@@ -27,16 +27,16 @@
             {% if query %}
                 <div class="mt-3">
                     <p class="small text-muted mb-2">Search Results for "{{ query }}":</p>
-                    {%  for p in serch_results %}
+                    {%  for p in search_results %}
                         <div class="border rounded-3 p-2 mb-2 d-flex justify-content-between align-items-center">
                             <div>
                                 <div class="fw-semibold">{{ p.full_name }}</div>
                                 <div class="small text-muted">{{ p.patient_number }} &bull; {{ p.phone }}</div>
                             </div>
                             <button type="button" class="btn btn-outline-primary"
-                                onclick="fillReturningPatient('{{ p.full_name|escapejs }}', '{{ p.phone|escapejs }}', '{{ p.national_id|default:''|escapejs }}', '{{ p.gender|escapejs}}', '{{ p.sha_number|default:''|escapejs}}')">
+                                onclick="fillReturningPatient('{{ p.id }}', '{{ p.full_name|escapejs }}', '{{ p.phone|escapejs }}', '{{ p.national_id|default:''|escapejs }}', '{{ p.gender|escapejs}}', '{{ p.sha_number|default:''|escapejs}}')">
                                 Select
-                            </button>
+                            </button>   
                         </div>
                     {% empty %}
                         <div class="small text-muted fst-italic">No existing record found. Register below.</div>
@@ -48,11 +48,12 @@
         <!--- Check-In / Register Form-->
         <div class="card-hms p-4">
             <h5 class="fw-bold mb-3"><i class="bi bi-person-plus-fill text-teal me-2"></i>Start New Visit</h5>
-            <form action="{% url 'reception_checkin' %}" method="post">
+            <form action="{% url 'reception_checkin' %}" method="post" autocomplete="off"> 
                 {% csrf_token %}
                 <div class="mb-3">
                     <label class="form-label small fw-medium">Full Name</label>
                     <input type="text" name="full_name" id="id_full_name" class="form-control" required>
+                    <input type="hidden" name="patient_id" id="id_patient_id">
                 </div>
 
                 <div class="row g-2 mb-3">
@@ -84,6 +85,26 @@
                 <div class="mb-4">
                     <label class="form-label small fw-medium">Reason for Visit / Chielf Complaint</label>
                     <textarea name="chief_complaint" rows="2" class="form-control" placeholder="e.g Fever and headache for 2 days"></textarea>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <label  class="form-label small fw-medium">Assign Nurse (Optional)</label>
+                        <select name="assigned_nuers_id" class="form-select form-select-sm">
+                            <option value="">-- Any Available Nurse --</option>
+                            {% for n in nurses %}
+                                <option value="{{ n.id }}">{{ n.get_full_name|default:n.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label small fw-medium">Assign Doctor (Optional)</label>
+                        <select name="assign_doctor_id" class="form-select form-select-sm">
+                            <option value="">-- Any Available Doctor --</option>
+                            {% for d in doctors %}
+                                <option value="{{ d.id }}">Dr. {{ last_name|default:d.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
                 </div>
 
                 <button type="submit" class="btn btn-teal w-100 py-2">
@@ -139,12 +160,16 @@
 </div>
 
 <script>
-    function fillReturningPatient(name, phone, nationalId, gender, sha) {
+    function fillReturningPatient(id, name, phone, nationalId, gender, sha) {
+        document.getElementById('id_full_name').addEventListener('input', function() {
+            document.getElementById('id_patient_id').value = '';
+        });
+        document.getElementById('id_patient_id').value = id;
         document.getElementById('id_full_name').value = name;
         document.getElementById('id_phone').value = phone;
         document.getElementById('id_national_id').value = nationalId;
-        document.getElementById('id_gender').value = gender || 'o';
-        documet.getElementById('id_sha_number').value = sha;
+        document.getElementById('id_gender').value = gender || 'O';
+        document.getElementById('id_sha_number').value = sha;
     }
 </script>
 {% endblock %}

@@ -43,6 +43,7 @@ class Visit(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE, related_name="visits")
     patient  = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name="visits")
+    assigned_nurse = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='nurse_visits')
     assigned_doctor = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='doctor_visits')
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='TRIAGE')
 
@@ -66,6 +67,7 @@ class LabOrder(models.Model):
     """Lab requests ordered by a doctor and updated by a lab technician."""
     visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name='lab_orders')
     hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
+    assigned_lab_tech = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='assigned_lab_orders')
     ordered_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='ordered_labs')
     test_name = models.CharField(max_length=255)
     result_notes = models.TextField(blank=True)

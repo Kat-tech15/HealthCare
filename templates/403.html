@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}Access Restricted | AfyaCore HMS{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center align-items-center" style="min-height: 65vh;">
+    <div class="col-md-6 col-lg-5 text-center">
+        <div class="card-hms p-5">
+            <div class="display-3 fw-bold text-danger mb-2">403</div>
+            <h4 class="fw-bold mb-2">Department Access Restricted</h4>
+            <p class="text-muted small mb-4">
+                Your assigned staff role does not permission to view this section.
+            </p>
+            <a href="/" class="btn btn-teal px-4 py-2 rounded-pill">
+                <i class="bi bi-arrow-left me-1"></i>Back to Workspace
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
