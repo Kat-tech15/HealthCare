@@ -10,6 +10,7 @@ from accounts.services import normalize_kenyan_phone
 from billing.models import Invoice, BillItem, ServiceCatalog
 from .models import Patient, Visit, LabOrder, Prescription
 from accounts.models import User
+from django.http import JsonResponse
 
 class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
     """Shows patient search bar, new check-in form, and today's active hospital visits."""
@@ -38,14 +39,12 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
 
         # Fetch active nurses and doctors for assignment dropdowns
         nurses = User.objects.filter(hospital=hospital, role='NURSE', is_active=True)
-        doctors = User.objects.filter(hospital=hospital, role='DOCTOR', is_active=True)
 
         return render(request, 'clinical/reception_dashboard.html', {
             'query': query,
             'search_results': search_results,
             'active_visits': active_visits,
             'nurses': nurses,
-            'doctors': doctors,
         })
 
 
@@ -78,12 +77,14 @@ class ReceptionCheckInView(HospitalRoleRequiredMixin, View):
                     request,
                     f"National ID {national_id} is already registered to {existing_by_id.full_name}. Select them from search instead."
                 )
-        return redirect('reception_dashboard')
+                return redirect('reception_dashboard')
 
+        if not patient and phone and full_name:
+            patient = Patient.objects.filter(phone=phone, full_name__iexact=full_name.strip()).first()
 
         if not patient:
             patient = Patient.objects.create(
-                full_name=full_name,
+                full_name=full_name.strip(),
                 phone=phone,
                 national_id=national_id,
                 gender=gender,
@@ -93,13 +94,11 @@ class ReceptionCheckInView(HospitalRoleRequiredMixin, View):
         #2. Set initial status based on hospital's upfront payment rule
         initial_status = 'AWAITING_PAYMENT' if hospital.require_upfront_consultation else 'TRIAGE'
         nurse_id = request.POST.get('assigned_nurse_id') or None
-        doctor_id = request.POST.get('assigned_doctor_id') or None
 
         visit = Visit.objects.create(
             hospital=hospital,
             patient=patient,
             assigned_nurse_id=nurse_id,
-            assigned_doctor_id=doctor_id,
             status=initial_status,
             chief_complaint=request.POST.get('chief_complaint', '')
         )
@@ -119,27 +118,58 @@ class ReceptionCheckInView(HospitalRoleRequiredMixin, View):
             )
 
         messages.success(request, f"Checked in {patient.full_name} ({patient.patient_number})")
-        if hospital.require_upfront_consultation:
-            return redirect('trigger_consultation_payment', invoice_id=invoice.id)
         return redirect('reception_dashboard')
+
+class VisitPaymentStatusAPIView(HospitalRoleRequiredMixin, View):
+    """Lightweight JSON check used by Reception to detect M-Pesa calLback unlocks."""
+    allowed_roles = ['RECEPTIONIST', 'DOCTOR', 'HOSPITAL_ADMIN', 'CASHIER']
+
+    def get(self, request):
+        awaiting_ids = list(
+            Visit.objects.filter(
+                hospital=request.user.hospital,
+                status='AWAITING_PAYMENT'
+            ).values_list('id', flat=True)
+        )
+        return JsonResponse({
+            'awaiting_count': len(awaiting_ids),
+            'awaiting_ids': [str(v_id) for v_id in awaiting_ids],
+        })
 
 class TriageQueueView(HospitalRoleRequiredMixin, View):
     """NIurse records vitals (BP, Temp, Weight) and sends patient to Doctor."""
     allowed_roles = ['NURSE', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
-        qs = Visit.objects.filter(hospital=request.user.hospital, status='TRIAGE')
+        today = timezone.localdate()
+        base_qs = Visit.objects.filter(hospital=request.user.hospital)
+
+        queue = base_qs.filter(status__in=['TRIAGE', 'AWAITING_PAYMENT'])
         if request.user.role == 'NURSE':
-            qs = qs.filter(Q(assigned_nurse=request.user) | Q(assigned_nurse_isnull=True))
+            queue = queue.filter(Q(assigned_nurse=request.user) | Q(assigned_nurse__isnull=True))
+
+        forwarded_visits = base_qs.filter(
+            created_at__date=today,
+        ).exclude(status__in=['TRIAGE', 'AWAITING_PAYMENT'])
+        if request.user.role == 'NURSE':
+            forwarded_visits = forwarded_visits.filter(assigned_nurse=request.user)
 
         doctors = User.objects.filter(hospital=request.user.hospital, role='DOCTOR', is_active=True)
+
         return render(request, 'clinical/triage_queue.html', {
-            'queue': qs.select_related('patient', 'assigned_nurse', 'assigned_doctor').order_by('updated_at'),
+            'queue': queue.select_related('patient', 'assigned_nurse', 'assigned_doctor').order_by('created_at'),
+            'forwarded_visits': forwarded_visits.select_related('patient', 'assigned_doctor').order_by('-updated_at'),
             'doctors': doctors,
         })
     
     def post(self, request, visit_id):
         visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
+
+        if visit.status not in ('TRIAGE', 'DOCTOR'):
+            messages.error(request, "Vitals can only be edited while the patient is in Triage or waiting for the Doctor.")
+            return redirect('triage_queue')
+        
+        was_forwarded = visit.status == 'DOCTOR'
         Visit.triage_vitals = {
             'bp': request.POST.get('bp', ''),
             'temp': request.POST.get('temp', ''),
@@ -147,14 +177,21 @@ class TriageQueueView(HospitalRoleRequiredMixin, View):
             'pulse': request.POST.get('pulse', ''),
         }
 
+        if not visit.assigned_nurse and request.user.role == 'NURSE':
+            visit.assigned_nurse = request.user
+
         # Allow nurse to assign/confirm the doctor after taking vitals
-        doctor_id = request.POSRT.get('assigned_doctor_id')
+        doctor_id = request.POST.get('assigned_doctor_id') or None
         if doctor_id:
-            visit.assigned_doctor_id
+            visit.assigned_doctor_id = doctor_id
 
         visit.status = 'DOCTOR'
         visit.save()
-        messages.success(request, f"Vitals for {visit.patient.full_name} saved and sent to Doctor.")
+
+        if was_forwarded:
+            messages.success(request, f"Updated vitals for {visit.patient.full_name}.")
+        else: 
+            messages.success(request, f"Vitals for {visit.patient.full_name} saved and sent to Doctor.")
         return redirect('triage_queue') 
 
 class DoctorQueueView(HospitalRoleRequiredMixin, View):

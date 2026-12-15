@@ -28,9 +28,10 @@ def get_role_redirect_url(user: User) -> str:
         'CASHIER': '/billing/checkout/',
     }
     return role_redirects.get(user.role, '/')
+
 class SuperuserRequiredMixin:
     """Strictly locks the view to the Platform Superuser."""
-    def dispatch(sefl, request, *args, **kwargs):
+    def dispatch(self, request, *args, **kwargs):
         if not request.user.is_authenticated or request.user.role != 'SUPERUSER':
             raise PermissionDenied("Platform Superuser access denied.")
         return super().dispatch(request, *args, **kwargs)
@@ -48,15 +49,18 @@ class PlatformOwnerDashboardView(SuperuserRequiredMixin, View):
         # 1. Create the Hospital
         hosp_name = request.POST.get('hospital_name', '').strip()
         location = request.POST.get('location', '').strip()
-        hosp_phone = normalize_kenyan_phone(request.POST.get('hospital_phone', ''))
+        raw_hosp_phone = request.POST.get('hospital_phone', '').strip()
+        hosp_phone = normalize_kenyan_phone(raw_hosp_phone) or raw_hosp_phone
         paybill = request.POST.get('paybill_or_till', '').strip()
         upfront = request.POST.get('require_upfront') == 'on'
+        is_active = request.POST.get('is_active') == 'on'
 
         # 2. Create its initial Hospital Admin
         admin_first = request.POST.get('admin_first_name', '').strip()
         admin_last = request.POST.get('admin_last_name', '').strip()
         admin_username = request.POST.get('admin_username', '').strip().lower()
-        admin_phone = normalize_kenyan_phone(request.POST.get('admin_phone', ''))
+        raw_admin_phone = request.POST.get('admin_phone', '').strip()
+        admin_phone = normalize_kenyan_phone(raw_admin_phone) or raw_admin_phone
         admin_password = request.POST.get('admin_password', '')
 
         if len(admin_password) < 8:
@@ -70,8 +74,20 @@ class PlatformOwnerDashboardView(SuperuserRequiredMixin, View):
                 hospital_phone=hosp_phone,
                 paybill_or_till=paybill,
                 require_upfront_consultation=upfront,
-                is_active=True
+                is_active=is_active
             )
+            # Create the Hospital Admin account bound to this new hospital
+            User.objects.create_user(
+                username=admin_username,
+                password=admin_password,
+                first_name=admin_first,
+                last_name=admin_last,
+                phone=admin_phone,
+                role='HOSPITAL_ADMIN',
+                hospital=hospital,
+                is_active=is_active
+            )
+            status_label = "Active" if is_active else "Suspended"
             messages.success(request, f"Onboarded {hospital.name} with Admin '{admin_username}'.")
         except IntegrityError:
             messages.error(request, f"Username '{admin_username}' is already taken.")
@@ -82,7 +98,7 @@ class ToggleHospitalStatusView(SuperuserRequiredMixin, View):
     """Lets Superuser to suspend or reactivate an entire hospital (e.g., for subscription billing)."""
     def post(self, request, hospital_id):
         hospital = get_object_or_404(Hospital, id=hospital_id)
-        hospital.is_active = not hospital_id.is_active
+        hospital.is_active = not hospital.is_active
         hospital.save()
         state = "activated" if hospital.is_active else "suspended"
         messages.success(request, f"{hospital.name} has been {state}.")
@@ -111,6 +127,10 @@ class StaffLoginView(View):
             messages.error(request, "Your staff account has been suspended. Contact your Hospital Admin.")
             return render(request, self.template_name)
 
+        if user.is_superuser and user.role != 'SUPERUSER':
+            user.role = 'SUPERUSER'
+            user.save(update_fields=['role'])
+            
         if user.role != 'SUPERUSER' and (not user.hospital or not user.hospital.is_active):
             messages.error(request, "Your hospital account is inactive or unassigned.")
             return render(request, self.template_name)

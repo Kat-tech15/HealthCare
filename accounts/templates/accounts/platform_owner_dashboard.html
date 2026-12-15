@@ -5,7 +5,7 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h3 class="fw-bold mb-0">Platform Hospital Onboarding</h3>
-        <p class="text-muted small mb-0">Register new Healthcare facilities, assign Hospital Admins, and manage subscriptions</p>
+        <p class="text-muted small mb-0">Register new healthcare facilities, assign Hospital Admins, and manage subscriptions</p>
     </div>
     <span class="badge bg-teal text-white px-3 py-2">{{ hospitals.count }} Registered Hospitals</span>
 </div>
@@ -19,7 +19,7 @@
                 {% csrf_token %}
                 <div class="text-uppercase text-muted fw-semibold small mb-2">1. Facility Details</div>
                 <div class="mb-2">
-                    <input type="text" name="hospital_name" class="form-control form-control-sm" placeholder="Hospital Name (e.g. Katwai clinic)" required>
+                    <input type="text" name="hospital_name" class="form-control form-control-sm" placeholder="Hospital Name (e.g. Katwai Clinic)" required>
                 </div>
                 <div class="row g-2 mb-2">
                     <div class="col-6">
@@ -32,14 +32,18 @@
                 <div class="mb-2">
                     <input type="text" name="paybill_or_till" class="form-control form-control-sm" placeholder="M-Pesa Paybill or Till (Optional)">
                 </div>
-                <div class="row g-6 mb-3">
-                    <div class="form-check col-6">
-                        <input type="checkbox" class="form-check-input" name="require_upfront" id="upfrontCheck" checked>
-                        <label for="upfronCheck" class="form-check-label small">Require upfront</label>
+                <div class="row g-2 mb-3">
+                    <div class="col-6">
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" name="require_upfront" id="upfrontCheck" checked>
+                            <label for="upfrontCheck" class="form-check-label small">Require upfront fee</label>
+                        </div>
                     </div>
-                    <div class="form-check col-6">
-                        <input type="checkbox" class="form-check-input" name="is_active" id="activeCheck" checked>
-                        <label for="activeCheck" class="form-check-label small">is_active</label>
+                    <div class="col-6">
+                        <div class="form-check">
+                            <input type="checkbox" class="form-check-input" name="is_active" id="activeCheck" checked>
+                            <label for="activeCheck" class="form-check-label small">Active immediately</label>
+                        </div>
                     </div>
                 </div>
                 <hr>
@@ -61,24 +65,24 @@
                     </div>
                 </div>
                 <div class="mb-3">
-                    <input type="password" name="admin_password" class="form-control form-control-sm" minlength="8" placeholder="Temporary Password (min8 chars)" required>
+                    <input type="password" name="admin_password" class="form-control form-control-sm" minlength="8" placeholder="Temporary Password (min 8 chars)" required>
                 </div>
                 <button type="submit" class="btn btn-teal w-100">Create Hospital &amp; Admin Account</button>
             </form>
         </div>
     </div>
 
-    <!-- right Column: Onboarded Hospital List-->
-     <div class="col-lg-7">
+    <!-- Right Column: Onboarded Hospital List -->
+    <div class="col-lg-7">
         <div class="card-hms p-4">
             <h5 class="fw-bold mb-3">Network Facilities</h5>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Hopsital &amp; Location</th>
+                            <th>Hospital &amp; Location</th>
                             <th>Assigned Admins</th>
-                            <th>status</th>
+                            <th>Status</th>
                             <th class="text-end">Control</th>
                         </tr>
                     </thead>
@@ -86,15 +90,19 @@
                         {% for hosp in hospitals %}
                             <tr>
                                 <td>
-                                    <div fw-bold>{{ hosp.name }}</div>
-                                    <div class="small text-muted">{{ hosp.location }} &bull; {{ hosp.phone }}</div>
-                                    <div></div>
+                                    <div class="fw-bold">{{ hosp.name }}</div>
+                                    <div class="small text-muted">{{ hosp.location }} &bull; {{ hosp.hospital_phone|default:"No phone" }}</div>
                                 </td>
                                 <td class="small">
                                     {% for member in hosp.staff.all %}
                                         {% if member.role == 'HOSPITAL_ADMIN' %}
-                                            <span class="badge bg-secondary-subtle text-body border">{{ member.username }}</span>
+                                            <span class="badge bg-secondary-subtle text-body border border mb-1">
+                                                {{ member.username }}
+                                                
+                                            </span>
                                         {% endif %}
+                                    {% empty %}
+                                            <span class="text-muted">No admin assigned</span>
                                     {% endfor %}
                                 </td>
                                 <td>
@@ -114,9 +122,9 @@
                                 </td>                                
                             </tr>
                         {% empty %}
-                         <tr>
-                            <td colspan="4" class="text-center text-muted py-4">No hospitals onboarded yet.</td>
-                        </tr>
+                            <tr>
+                                <td colspan="4" class="text-center text-muted py-4">No hospitals onboarded yet.</td>
+                            </tr>
                         {% endfor %}
                     </tbody>
                 </table>

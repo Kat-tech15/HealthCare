@@ -32,12 +32,15 @@ class InitiateSTKPushView(HospitalRoleRequiredMixin,View):
     def post(self, request, invoice_id):
         invoice = get_object_or_404(Invoice, id=invoice_id, hospital=request.user.hospital)
         amount_to_pay = invoice.balance_due
+        next_url = request.POST.get('next')
 
         if amount_to_pay <= 0:
             messages.info(request, "This invoice has no pending balance.")
-            return redirect('checkout_detail', invoice_id=invoice.id)
+            return redirect(next_url or 'checkout_detail', invoice_id=invoice.id) if not next_url else redirect(next_url)
 
-        phone = normalize_kenyan_phone(request.POST.get('phone', invoice.visit.patient.phone))
+        raw_phone = request.POST.get('phone_number') or request.POST.get('phone') or invoice.visit.patient.phone
+        phone = normalize_kenyan_phone(raw_phone)
+
         client = HospitalMpesaClient(request.user.hospital)
         callback_url = request.build_balance_url('/payment/webhook/mpesa-stk')
 
@@ -70,6 +73,9 @@ class InitiateSTKPushView(HospitalRoleRequiredMixin,View):
                 f"STK Push failed. Ask patient to pay via Patbill {request.user.hospital.paybill_or_till}"
                 f"using Account Number {invoice.invoice_number}."
             )
+        
+        if next_url:
+            return redirect(next_url)
         return redirect('check_detail', invoice_id=invoice.id)
 
 @method_decorator(csrf_exempt, name='dispatch')

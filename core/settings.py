@@ -150,7 +150,7 @@ CSRF_COOKIE_SECURE = not DEBUG
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles/'
-STATICFILES_DIRS = [BASE_DIR / 'static'] 
+STATICFILES_DIRS = [BASE_DIR / 'static'] if (BASE_DIR / 'static').exists() else []
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # MapDjango Message Tags to Bootstrap 5 Laert Classes (fixes 'error'-> 'alert-danger')

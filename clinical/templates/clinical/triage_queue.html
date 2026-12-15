@@ -1,15 +1,16 @@
 {% extends 'base.html' %}
-{% block title%}Triage & Vitals Queue | {{ request.user.hospital.name }}{% endblock %}
+{% block title %}Triage &amp; Vitals Queue | {{ request.user.hospital.name }}{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center">
+<div class="d-flex justify-content-between align-items-center mb-4">
     <div>
-        <h3 class="f-bold mb-0">Triage & Vitals Station</h3>
-        <p class="text-muted small mb-0">Record patient vitals to send to the Doctor's Queue</p>
+        <h3 class="fw-bold mb-0">Triage &amp; Vitals Station</h3>
+        <p class="text-muted small mb-0">Patients assigned to {{ request.user.get_full_name|default:request.user.username }}</p>
     </div>
     <span class="badge bg-teal text-white px-3 py-2">{{ queue.count }} Awaiting Vitals</span>
 </div>
-<div class="row g-3">
+
+<div class="row g-3 mb-4">
     {% for visit in queue %}
     <div class="col-md-6">
         <div class="card-hms p-4">
@@ -20,12 +21,22 @@
                         {{ visit.patient.patient_number }} &bull; {{ visit.patient.get_gender_display }}
                     </div>
                 </div>
-                <span class="small text-muted">{{ visit.created_at|time:"H:i" }}</span>
+                <div class="text-end">
+                    {% if visit.assigned_nurse_id == request.user.id %}
+                        <span class="badge bg-success-subtle text-success-emphasis border d-block mb-1">Assigned to you</span>
+                    {% else %}
+                        <span class="badge bg-secondary-subtle text-body border d-block mb-1">Unassigned</span>
+                    {% endif %}
+                    {% if visit.status == 'AWAITING_PAYMENT' %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border d-block mb-1">Awaiting Fee</span>
+                    {% endif %}
+                    <span class="small text-muted">{{ visit.created_at|time:"H:i" }}</span>
+                </div>
             </div>
 
             {% if visit.chief_complaint %}
-                <div class="alert alert-light border py-2 px-3 smallmb-3">
-                    <strong>Chief Complaint:</strong>{{ visit.chief_complaint }}
+                <div class="alert alert-light border py-2 px-3 small mb-3">
+                    <strong>Chief Complaint:</strong> {{ visit.chief_complaint }}
                 </div>
             {% endif %}
 
@@ -34,7 +45,7 @@
                 <div class="row g-2 mb-3">
                     <div class="col-6">
                         <label class="form-label small fw-medium">Blood Pressure (mmHg)</label>
-                        <input type="text" name="bp" class="form-contro form-control sm" placeholder="e.g. 120/80" required>
+                        <input type="text" name="bp" class="form-control form-control-sm" placeholder="e.g. 120/80" required>
                     </div>
                     <div class="col-6">
                         <label class="form-label small fw-medium">Temperature (°C)</label>
@@ -51,8 +62,8 @@
                 </div>
                 <div class="mb-3">
                     <label class="form-label small fw-medium">Route to Specific Doctor</label>
-                    <select name="assigned_doctor_id" class="form-select form-select-sm">
-                        <option value="">-- Any Available Doctor --</option>
+                    <select name="assigned_doctor_id" class="form-select form-select-sm" required>
+                        <option value="">-- Select Doctor --</option>
                         {% for d in doctors %}
                             <option value="{{ d.id }}" {% if visit.assigned_doctor_id == d.id %}selected{% endif %}>
                                 Dr. {{ d.last_name|default:d.username }}
@@ -61,8 +72,12 @@
                     </select>
                 </div>
 
-                <button type="submit" class="btn btn-teal btn-sm w-100">
-                    Save Vitals & send to Doctor <i class="bi bi-arrow-right ms-1"></i>
+                <button type="submit" class="btn btn-teal btn-sm w-100" {% if visit.status == 'AWAITING_PAYMENT' %}disabled{% endif %}>
+                    {% if visit.status == 'AWAITING_PAYMENT' %}
+                        Waiting for Consultation Payment
+                    {% else %}
+                        Save Vitals &amp; Send to Doctor <i class="bi bi-arrow-right ms-1"></i>
+                    {% endif %}
                 </button>
             </form>
         </div>
@@ -76,4 +91,137 @@
     </div>
     {% endfor %}
 </div>
+
+<div class="card-hms p-4">
+    <h5 class="fw-bold mb-3">Forwarded Patients Today ({{ forwarded_visits.count }})</h5>
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Patient</th>
+                    <th>Vitals</th>
+                    <th>Doctor</th>
+                    <th>Current Stage</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for visit in forwarded_visits %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ visit.patient.full_name }}</div>
+                        <div class="small text-muted">{{ visit.patient.patient_number }}</div>
+                    </td>
+                    <td class="small">
+                        {% if visit.triage_vitals %}
+                            BP {{ visit.triage_vitals.bp }} &bull; {{ visit.triage_vitals.temp }}°C &bull; {{ visit.triage_vitals.weight }} kg &bull; {{ visit.triage_vitals.pulse }} bpm
+                        {% else %}
+                            <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        {% if visit.assigned_doctor %}
+                            Dr. {{ visit.assigned_doctor.last_name|default:visit.assigned_doctor.username }}
+                        {% else %}
+                            <span class="text-muted">Any Doctor</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge bg-primary-subtle text-primary-emphasis border">
+                            {{ visit.get_status_display }}
+                        </span>
+                    </td>
+                    <td class="text-end">
+                        {% if visit.status == 'DOCTOR' %}
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary edit-vitals-btn"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editVitalsModal"
+                                    data-action-url="{% url 'triage_save' visit.id %}"
+                                    data-patient-name="{{ visit.patient.full_name }}"
+                                    data-bp="{{ visit.triage_vitals.bp|default:'' }}"
+                                    data-temp="{{ visit.triage_vitals.temp|default:'' }}"
+                                    data-weight="{{ visit.triage_vitals.weight|default:'' }}"
+                                    data-pulse="{{ visit.triage_vitals.pulse|default:'' }}"
+                                    data-doctor-id="{{ visit.assigned_doctor_id|default:'' }}">
+                                <i class="bi bi-pencil-square me-1"></i>Edit Vitals
+                            </button>
+                        {% else %}
+                            <span class="small text-muted">Locked</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-3">No patients forwarded yet today.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="modal fade" id="editVitalsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content card-hms border-0 shadow">
+            <div class="modal-header border-bottom" style="border-color: var(--hms-border) !important;">
+                <h5 class="modal-title fw-bold">Edit Vitals - <span id="editVitalsPatientName"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" id="editVitalsForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-medium">Blood Pressure (mmHg)</label>
+                            <input type="text" name="bp" id="editBp" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-medium">Temperature  (°C)</label>
+                            <input type="text" name="temp" id="editTemp" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-medium">Weight (kg)</label>
+                            <input type="text" name="weight" id="editWeight" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-medium">Pulse (bpm)</label>
+                            <input type="text" name="pulse" id="editPulse" class="form-control form-control-sm" required>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-medium">Assigned Doctor</label>
+                        <select name="assigned_doctor_id" id="editDoctorId" class="form-select form-select-sm" required>
+                            <option value="">-- Select Doctor --</option>
+                            {% for d in doctors %}
+                                <option value="{{ d.id }}">Dr. {{ d.last_name|default:d.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal btn-sm">Update Vitals</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const form = document.getElementById('editVitalsForm');
+        document.querySelectorAll('.edit-vitals-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                form.action = btn.dataset.actionUrl;
+                document.getElementById('editVitalsPatientName').textContent = btn.dataset.patientName;
+                document.getElementById('editBp').value = btn.dataset.bp;
+                document.getElementById('editTemp').value = btn.dataset.temp;
+                document.getElementById('editWeight').value = btn.dataset.weight;
+                document.getElementById('editPulse').value = btn.dataset.pulse;
+                document.getElementById('editDoctorId').value = btn.dataset.doctorId;
+            });
+        });
+    });
+</script>
 {% endblock %}
