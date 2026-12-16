@@ -43,7 +43,7 @@
                 <h6 class="fw-bold mb-2"><i class="bi bi-eyedropper text-teal me-2"></i>Order Lab Test (Optional)</h6>
                 <div class="mb-4">
                     <select name="lab_service_id" class="form-select">
-                        <option value="">--select Lab Test to Order --</option>
+                        <option value="">--Select Lab Test to Order --</option>
                             {% for service in visit.hospital.services.all %}
                                 {% if service.category == 'LAB' and service.is_active %}
                                     <option value="{{ service.id }}">{{ service.name }} (KES {{service.price }})</option>
@@ -54,7 +54,7 @@
                 <div class="mb-4">
                     <label class="form-label small fw-medium">Assign Specific Lab Technician (Optional)</label>
                     <select name="assigned_lab_tech_id" class="form-select">
-                        <option value="">-- Any Available Lab Technician --</option>
+                        <option value="">-- Select Lab Technician --</option>
                         {% for tech in lab_techs %}
                             <option value="{{ tech.id }}">{{ tech.get_full_name|default:tech.username }}</option>
                         {% endfor %}
