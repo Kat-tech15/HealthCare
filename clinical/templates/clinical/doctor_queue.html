@@ -37,7 +37,7 @@
                     <td class="small">
                         {% if visit.triage_vitals %}
                             BP: <strong>{{ visit.triage_vitals.bp|default:"-" }}</strong> |
-                            Temp: <strong>{{ visit.triage_vitals.temperature|default:"-" }}</strong> |
+                            Temp: <strong>{{ visit.triage_vitals.temp|default:"-" }}</strong> |
                             Pulse: <strong>{{ visit.triage_vitals.pulse|default:"-" }}</strong> |
                             Weight: <strong>{{ visit.triage_vitals.weight|default:"-" }}</strong>
                         {% else %}

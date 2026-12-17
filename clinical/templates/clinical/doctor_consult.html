@@ -40,7 +40,7 @@
                 <hr class="my-4">
 
                 <!-- Optional Lab Request -->
-                <h6 class="fw-bold mb-2"><i class="bi bi-eyedropper text-teal me-2"></i>Order Lab Test (Optional)</h6>
+                <h6 class="fw-bold mb-2"><i class="bi bi-eyedropper text-teal me-2"></i>Order Lab Test</h6>
                 <div class="mb-4">
                     <select name="lab_service_id" class="form-select">
                         <option value="">--Select Lab Test to Order --</option>
@@ -52,7 +52,7 @@
                     </select>
                 </div>
                 <div class="mb-4">
-                    <label class="form-label small fw-medium">Assign Specific Lab Technician (Optional)</label>
+                    <label class="form-label small fw-medium">Assign Specific Lab Technician</label>
                     <select name="assigned_lab_tech_id" class="form-select">
                         <option value="">-- Select Lab Technician --</option>
                         {% for tech in lab_techs %}
@@ -95,22 +95,24 @@
     <div class="col-lg-4">
         <!-- Triage Vitals Card -->
         <div class="card-hms p-3 mb-3">
-            <h6 class="fw-bold mb-2">Triage Vitals</h6>
+            <h6 class="fw-bold text-center mb-2">Triage Vitals</h6>
             {% if visit.triage_vitals %}
                 <div class="row text-center g-2">
-                    <div class="col-4 border-end">
+                    <div class="col-3 border-end border-start">
                         <div class="small text-muted">BP</div>
-                        <div class="fw-bold">{{ visit.triage_vitals.bp|default:"-" }}</div>
+                        <div class="fw-bold">{{ visit.triage_vitals.bp|default:"-" }} mmHg</div>
                     </div>
-                    <div class="col-4 border-end">
-                        <div class="col-4 border-end">
-                            <div class="small text-muted">Temp</div>
-                            <div class="fw-bold">{{ visit.triage_vitals.temp|default:"-" }}°C</div>
-                        </div>
-                        <div class="col-4">
-                            <div class="small text-muted">Weight</div>
-                            <div class="fw-bold">{{ visit.triage_vitals.weight|default:"-" }} kg</div>
-                        </div>
+                    <div class="col-3 border-end">
+                        <div class="small text-muted">Temp</div>
+                        <div class="fw-bold">{{ visit.triage_vitals.temp|default:"-" }}°C</div>
+                    </div>
+                    <div class="col-3 border-end">
+                        <div class="small text-muted">Weight</div>
+                        <div class="fw-bold">{{ visit.triage_vitals.weight|default:"-" }} kg</div>
+                    </div>
+                    <div class="col-3 border-end">
+                        <div class="small text-muted">Pulse</div>
+                        <div class="fw-bold">{{ visit.triage_vitals.pulse|default:"-" }} bpm</div>
                     </div>
                 </div>
             {% else %}
@@ -120,7 +122,7 @@
 
         <!-- Lab Results for Current Visit -->
         <div class="card-hms p-3 mb-3">
-            <h6 class="fw-bold mb-2">Current Lab Results</h6>
+            <h6 class="fw-bold text-center mb-2">Current Lab Results</h6>
             {% for order in visit.lab_orders.all %}
                 <div class="border rounded-2 p-2 mb-2">
                     <div class="d-flex justify-content-between">
@@ -142,7 +144,7 @@
 
         <!-- Past Medical History -->
         <div class="card-hms p-3">
-            <h6 class="fw-bold mb-2">Previous Visits ({{ local_history.count }})</h6>
+            <h6 class="fw-bold text-center mb-2">Previous Visits ({{ local_history.count }})</h6>
             {% for past in local_history %}
                 <div class="border-bottom pb-2 mb-2 small">
                     <div class="fw-semibold">{{ past.created_at|date:"d M Y" }}</div>

@@ -137,7 +137,7 @@ class VisitPaymentStatusAPIView(HospitalRoleRequiredMixin, View):
         })
 
 class TriageQueueView(HospitalRoleRequiredMixin, View):
-    """NIurse records vitals (BP, Temp, Weight) and sends patient to Doctor."""
+    """Nurse records vitals (BP, Temp, Weight, Pulse) and sends patient to Doctor."""
     allowed_roles = ['NURSE', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
@@ -149,7 +149,7 @@ class TriageQueueView(HospitalRoleRequiredMixin, View):
             queue = queue.filter(Q(assigned_nurse=request.user) | Q(assigned_nurse__isnull=True))
 
         forwarded_visits = base_qs.filter(
-            created_at__date=today,
+            updated_at__date=today,
         ).exclude(status__in=['TRIAGE', 'AWAITING_PAYMENT'])
         if request.user.role == 'NURSE':
             forwarded_visits = forwarded_visits.filter(assigned_nurse=request.user)
@@ -161,20 +161,20 @@ class TriageQueueView(HospitalRoleRequiredMixin, View):
             'forwarded_visits': forwarded_visits.select_related('patient', 'assigned_doctor').order_by('-updated_at'),
             'doctors': doctors,
         })
-    
+
     def post(self, request, visit_id):
         visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
 
         if visit.status not in ('TRIAGE', 'DOCTOR'):
             messages.error(request, "Vitals can only be edited while the patient is in Triage or waiting for the Doctor.")
             return redirect('triage_queue')
-        
+
         was_forwarded = visit.status == 'DOCTOR'
-        Visit.triage_vitals = {
-            'bp': request.POST.get('bp', ''),
-            'temp': request.POST.get('temp', ''),
-            'weight': request.POST.get('weight', ''),
-            'pulse': request.POST.get('pulse', ''),
+        visit.triage_vitals = {
+            'bp': request.POST.get('bp', '').strip(),
+            'temp': request.POST.get('temp', '').strip(),
+            'weight': request.POST.get('weight', '').strip(),
+            'pulse': request.POST.get('pulse', '').strip(),
         }
 
         if not visit.assigned_nurse and request.user.role == 'NURSE':
@@ -190,9 +190,10 @@ class TriageQueueView(HospitalRoleRequiredMixin, View):
 
         if was_forwarded:
             messages.success(request, f"Updated vitals for {visit.patient.full_name}.")
-        else: 
+        else:
             messages.success(request, f"Vitals for {visit.patient.full_name} saved and sent to Doctor.")
-        return redirect('triage_queue') 
+        return redirect('triage_queue')
+ 
 
 class DoctorQueueView(HospitalRoleRequiredMixin, View):
     """Shows patients waiting for consultation + patients returning from Lab with results."""
@@ -229,16 +230,37 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
             patient=visit.patient, consent_granted_to_other_hospitals=True
         ).exclude(hospital=request.user.hospital).order_by('-created_at')
 
+        lab_services = ServiceCatalog.objects.filter(
+            hospital=request.user.hospital, category='LAB', is_active=True
+        )
+        lab_techs = User.objects.filter(
+            hospital=request.user.hospital, role='LAB_TECH', is_active=True
+        )
+
         return render(request, 'clinical/doctor_consult.html', {
             'visit': visit,
             'local_history': local_history,
             'shared_external_history': shared_external_history,
+            'lab_services': lab_services,
+            'lab_techs': lab_techs,
         })
 
     @transaction.atomic
     def post(self, request, visit_id):
         visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
         action = request.POST.get('action')
+
+        lab_service_id = request.POST.get('lab_service_id')
+        assigned_lab_tech_id = request.POST.get('assigned_lab_tech_id') or None
+        med_name = request.POST.get('medication_name', '').strip()
+
+        if action == 'SEND_TO_LAB' and not lab_service_id:
+            messages.error(request, "Please select a lab test from the drop down before sendig the patient to lab.")
+            return redirect('doctor_consult', visit_id=visit.id)
+
+        if action == 'SEND_TO_PHARMACY' and not med_name and not visit.prescriptions.filter(is_dispensed=False).exists():
+            messages.error(request, "Please enter a medication prescription before sending the patient to pharmacy.")
+            return redirect('doctor_consult', visit_id=visit.id)
 
         visit.assigned_doctor = request.user
         visit.doctor_notes = request.POST.get('doctor_notes', '')

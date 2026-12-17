@@ -114,7 +114,7 @@
                     </td>
                     <td class="small">
                         {% if visit.triage_vitals %}
-                            BP {{ visit.triage_vitals.bp }} &bull; {{ visit.triage_vitals.temp }}°C &bull; {{ visit.triage_vitals.weight }} kg &bull; {{ visit.triage_vitals.pulse }} bpm
+                            {{ visit.triage_vitals.bp }}mmHg &bull; {{ visit.triage_vitals.temp }}°C &bull; {{ visit.triage_vitals.weight }} kg &bull; {{ visit.triage_vitals.pulse }} bpm
                         {% else %}
                             <span class="text-muted">—</span>
                         {% endif %}
