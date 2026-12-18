@@ -326,6 +326,6 @@ class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):
             'today_revenue': today_payments.aggregate(total=Sum('amount'))['total'] or 0,
             'revenue_by_method': revenue_by_method,
             'staff_members': User.objects.filter(hospital=hospital).order_by('role', 'username'),
-            'services': ServiceCatalog.objects.filter(hospital=hospital).order_by('category', 'name'),
+            'services': ServiceCatalog.objects.filter(hospital=hospital).order_by('category', 'name')[:6],
         }
         return render(request, 'accounts/hospital_admin_dashboard.html', context)

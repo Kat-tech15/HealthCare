@@ -267,18 +267,7 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
         visit.final_diagnosis = request.POST.get('final_diagnosis', '')
 
         # 1. Add Lab Order & automatically append cost to patient's open Invoice
-
-        lab_techs = User.objects.filter(
-            hospital=request.user.hospital, role='LAB_TECH', is_active=True
-        )
-
-        lab_service_id = request.POST.get('lab_service_id')
-        assigned_lab_tech_id = request.POST.get('assigned_lab_tech_id') or None
-
-        if action == 'SEND_TO_LAB' and not lab_service_id:
-            messages.error(request, "Please select a lab test from the dropdown before sending the patient to lab.")
-            return redirect('doctor_consult', visit_id=visit_id)
-        
+    
         if lab_service_id:
             lab_service = get_object_or_404(ServiceCatalog, id=lab_service_id, hospital=request.user.hospital)
             LabOrder.objects.create(
@@ -296,15 +285,14 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
             )
 
         # 2. Add Prescription if provided (unindented so it runs even without a lab order)
-        med_name = request.POST.get('medication_name')
         if med_name:
             Prescription.objects.create(
                 visit=visit,
                 hospital=request.user.hospital,
                 prescribed_by=request.user,
                 medication_name=med_name,
-                dosage_instructions=request.POST.get('dosage_instructions', ''),
-                quantity=int(request.POST.get('quantity', 1))
+                dosage_instructions=request.POST.get('dosage_instructions', '').strip(),
+                quantity=int(request.POST.get('quantity') or 1)
             )
 
         # 3. Route patient to the next department
@@ -330,7 +318,12 @@ class LabTechUpdateView(HospitalRoleRequiredMixin, View):
         lab_order = get_object_or_404(
             LabOrder, id=order_id, hospital=request.user.hospital, is_completed=False
         )
-        lab_order.result_notes = request.POST.get('result_notes', '')
+        notes = request.POST.get('result_notes', '').strip()
+        if not notes:
+            messages.error(request, "Please enter laboratory findings before submiting.")
+            return redirect('lab_queue')
+
+        lab_order.result_notes = notes
         lab_order.is_completed = True
         lab_order.completed_by = request.user
         lab_order.completed_at = timezone.now()

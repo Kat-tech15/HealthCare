@@ -21,7 +21,7 @@
 
 <div class="row g-4">
     <!--- Left Column: Clinical Notes, Diagnosis & Routinf Form -->
-    <div class="col-lg-8">
+    <div class="col-lg-6">
         <div class="card-hms p-4 mb-4">
             <form action="{% url 'doctor_consult' visit.id %}" method="post">
                 {% csrf_token %}
@@ -44,10 +44,8 @@
                 <div class="mb-4">
                     <select name="lab_service_id" class="form-select">
                         <option value="">--Select Lab Test to Order --</option>
-                            {% for service in visit.hospital.services.all %}
-                                {% if service.category == 'LAB' and service.is_active %}
-                                    <option value="{{ service.id }}">{{ service.name }} (KES {{service.price }})</option>
-                                {% endif %}
+                            {% for service in lab_services %}
+                                <option value="{{ service.id }}">{{ service.name }} (KES {{service.price }})</option>
                             {% endfor %}
                     </select>
                 </div>
@@ -71,14 +69,14 @@
                         <input type="text" name="dosage_instructions" class="form-control" placeholder="Dosage (e.g. 1 tab 3x daily for 5 days)">
                     </div>
                     <div class="col-md-2">
-                        <input type="text" name="quantity" value="1" min="1" class="form-control" placeholder="Qty">
+                        <input type="number" name="quantity" value="1" min="1" class="form-control" placeholder="Qty">
                     </div>
                 </div>
 
                 <!-- Routing Buttons -->
                 <div class="d-flex flex-wrap gap-2 pt-2">
                     <button type="submit" name="action" value="SEND_TO_LAB" class="btn btn-outline-primary">
-                        <i class="bi bi-flaskme-1"></i>Save & Send to Lab
+                        <i class="bi bi-flask me-1"></i>Save & Send to Lab
                     </button>
                     <button type="submit" name="action" value="SEND_TO_PHARMACY" class="btn btn-outline-info">
                         <i class="bi bi-capsule-pill me-1"></i>Save & Send to Pharmacy
@@ -92,7 +90,7 @@
     </div>
 
     <!-- Right Column: Vitals, Completed Lab Results & Past History -->
-    <div class="col-lg-4">
+    <div class="col-lg-6">
         <!-- Triage Vitals Card -->
         <div class="card-hms p-3 mb-3">
             <h6 class="fw-bold text-center mb-2">Triage Vitals</h6>
@@ -116,7 +114,7 @@
                     </div>
                 </div>
             {% else %}
-                <p class="small text-muted mb-0">No vitals recorded for this visit.</p>
+                <p class="small text-muted text-center mb-0">No vitals recorded for this visit.</p>
             {% endif %}
         </div>
 
@@ -134,11 +132,11 @@
                         {% endif %}
                     </div>
                     {% if order.result_notes %}
-                        <div class="small mt-1 text-body-secondary">{{ order.result.nortes }}</div>
+                        <div class="small mt-1 text-body-secondary">{{ order.result.notes }}</div>
                     {% endif %}
                 </div>
             {% empty %}
-                <p class="small text-muted mb-0">No lab orders on this visit.</p>
+                <p class="small text-muted text-center mb-0">No lab orders on this visit.</p>
             {% endfor %}
         </div>
 
