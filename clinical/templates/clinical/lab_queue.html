@@ -5,40 +5,46 @@
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h3 class="fw-bold mb-0">Laboratory Worklist</h3>
-        <p class="text-muted small mb-0">Enter test findings to automatically route patient back to their doctor.</p>
+        <p class="text-muted small mb-0">Complete all requested tests for a patient to automatically route them back to their doctor.</p>
     </div>
-    <span class="badge bg-teal text-white px-3 py-2">{{ pending_orders.count }} Pending</span>
+    <span class="badge bg-teal text-white px-3 py-2">{{ visits_with_labs|length }} Patient{{ visits_with_labs|length|pluralize }} Waiting</span>
 </div>
+
 <div class="row g-3">
-    {% for order in pending_orders %}
+    {% for visit in visits_with_labs %}
     <div class="col-md-6">
         <div class="card-hms p-4">
-            <div class="d-flex justify-content-between align-items-start mb-2">
+            <div class="d-flex justify-content-between align-items-start mb-3">
                 <div>
-                    <span class="badge bg-info-subtle text-info-emphasis mb-1">{{ order.test_name }}</span>
-                    <h5 class="fw-bold mb-0">{{ order.visit.patient.full_name }}</h5>
+                    <h5 class="fw-bold mb-0">{{ visit.patient.full_name }}</h5>
                     <div class="small text-muted">
-                        ID: {{ order.visit.patient.patient_number }} &bull; Ordered by Dr. {{ order.ordered_by.last_name|default:order.ordered_by.username }}
+                        ID: {{ visit.patient.patient_number }} &bull;
+                        Ordered by Dr. {{ visit.assigned_doctor.last_name|default:visit.assigned_doctor.username }}
                     </div>
                 </div>
-                <div class="text-end">
-                    {% if order.assigned_lab_tech_id == request.user.id %}
-                        <span class="badge bg-success-subtle text-success-emphasis border d-block mb-1">Assigned to you</span>
-                    {% else %}
-                        <span class="badge bg-secondary-subtle text-body border d-block mb-1">General Pool</span>
-                    {% endif %}
-                    <span class="small text-muted">{{ order.created_at|timesince }} ago</span>
-                </div>
+                <span class="badge bg-info-subtle text-info-emphasis border">
+                    {{ visit.pending_lab_orders|length }} Test{{ visit.pending_lab_orders|length|pluralize }}
+                </span>
             </div>
 
-            <form action="{% url 'lab_update' order.id %}" class="mt-3" method="post">
+            <form action="{% url 'lab_visit_submit' visit.id %}" method="post">
                 {% csrf_token %}
-                <div class="mb-3">
-                    <label class="form-label small fw-medium">Laboratory Findings &amp; Reference Values</label>
-                    <textarea name="result_notes" rows="3" class="form-control" placeholder="Enter test results..." required></textarea>
+                {% for order in visit.pending_lab_orders %}
+                <div class="border rounded-3 p-3 mb-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-bold text-teal small">{{ forloop.counter }}. {{ order.test_name }}</span>
+                        <span class="small text-muted">{{ order.created_at|timesince }} ago</span>
+                    </div>
+                    <textarea name="result_notes_{{ order.id }}"
+                              rows="2"
+                              class="form-control form-control-sm"
+                              placeholder="Enter findings &amp; reference values for {{ order.test_name }}..."
+                              required></textarea>
                 </div>
+                {% endfor %}
+
                 <button type="submit" class="btn btn-teal btn-sm w-100">
-                    Submit Results &amp; Return Patient to Doctor <i class="bi bi-send ms-1"></i>
+                    Submit All Results &amp; Return Patient to Doctor <i class="bi bi-send ms-1"></i>
                 </button>
             </form>
         </div>

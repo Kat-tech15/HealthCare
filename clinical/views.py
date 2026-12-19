@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.utils import timezone
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Prefetch
 from accounts.permissions import HospitalRoleRequiredMixin
 from accounts.services import normalize_kenyan_phone
 from billing.models import Invoice, BillItem, ServiceCatalog
@@ -12,6 +12,8 @@ from .models import Patient, Visit, LabOrder, Prescription
 from accounts.models import User
 from django.http import JsonResponse
 from django.core.paginator import Paginator
+from decimal import Decimal 
+
 
 class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
     """Shows patient search bar, new check-in form, and today's active hospital visits."""
@@ -255,7 +257,7 @@ class DoctorQueueView(HospitalRoleRequiredMixin, View):
         })
 
 class DoctorConsultationView(HospitalRoleRequiredMixin, View):
-    """Doctor views patient history, records diagnosis, and routes to Lab or Pharmacy."""
+    """Doctor views patient history, records diagnosis, and routes to Lab, Pharmacy, or Checkout."""
     allowed_roles = ['DOCTOR']
 
     def get(self, request, visit_id):
@@ -275,16 +277,12 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
         lab_services = ServiceCatalog.objects.filter(
             hospital=request.user.hospital, category='LAB', is_active=True
         )
-        lab_techs = User.objects.filter(
-            hospital=request.user.hospital, role='LAB_TECH', is_active=True
-        )
 
         return render(request, 'clinical/doctor_consult.html', {
             'visit': visit,
             'local_history': local_history,
             'shared_external_history': shared_external_history,
             'lab_services': lab_services,
-            'lab_techs': lab_techs,
         })
 
     @transaction.atomic
@@ -292,52 +290,69 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
         visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
         action = request.POST.get('action')
 
-        lab_service_id = request.POST.get('lab_service_id')
-        assigned_lab_tech_id = request.POST.get('assigned_lab_tech_id') or None
-        med_name = request.POST.get('medication_name', '').strip()
+        lab_service_ids = request.POST.getlist('lab_service_ids')
+        med_names = request.POST.getlist('medication_name[]')
+        dosages = request.POST.getlist('dosage_instructions[]')
+        quantities = request.POST.getlist('quantity[]')
 
-        if action == 'SEND_TO_LAB' and not lab_service_id:
-            messages.error(request, "Please select a lab test from the drop down before sendig the patient to lab.")
+        valid_meds = [
+            (
+                name.strip(),
+                (dosages[i] if i < len(dosages) else '').strip(),
+                int((quantities[i] if i < len(quantities) else '') or 1),
+            )
+            for i, name in enumerate(med_names)
+            if name.strip()
+        ]
+
+        # 1. Server-side validation matching the active routing mode
+        if action == 'SEND_TO_LAB' and not lab_service_ids:
+            messages.error(request, "Please select at least one lab test before sending the patient to the Lab.")
             return redirect('doctor_consult', visit_id=visit.id)
 
-        if action == 'SEND_TO_PHARMACY' and not med_name and not visit.prescriptions.filter(is_dispensed=False).exists():
-            messages.error(request, "Please enter a medication prescription before sending the patient to pharmacy.")
+        if action == 'SEND_TO_PHARMACY' and not valid_meds and not visit.prescriptions.filter(is_dispensed=False).exists():
+            messages.error(request, "Please enter at least one medication before sending the patient to Pharmacy.")
             return redirect('doctor_consult', visit_id=visit.id)
 
         visit.assigned_doctor = request.user
         visit.doctor_notes = request.POST.get('doctor_notes', '')
         visit.final_diagnosis = request.POST.get('final_diagnosis', '')
 
-        # 1. Add Lab Order & automatically append cost to patient's open Invoice
-    
-        if lab_service_id:
-            lab_service = get_object_or_404(ServiceCatalog, id=lab_service_id, hospital=request.user.hospital)
-            LabOrder.objects.create(
-                visit=visit,
+        # 2. Create multiple Lab Orders (only when sending to Lab — no specific tech assigned)
+        if action == 'SEND_TO_LAB':
+            selected_services = ServiceCatalog.objects.filter(
+                id__in=lab_service_ids,
                 hospital=request.user.hospital,
-                ordered_by=request.user,
-                assigned_lab_tech_id=assigned_lab_tech_id,
-                test_name=lab_service.name
-            )
-            BillItem.objects.create(
-                invoice=visit.invoice,
                 category='LAB',
-                description=f"Lab: {lab_service.name}",
-                amount=lab_service.price
+                is_active=True,
             )
+            for service in selected_services:
+                LabOrder.objects.create(
+                    visit=visit,
+                    hospital=request.user.hospital,
+                    ordered_by=request.user,
+                    test_name=service.name,
+                )
+                BillItem.objects.create(
+                    invoice=visit.invoice,
+                    category='LAB',
+                    description=f"Lab: {service.name}",
+                    amount=service.price,
+                )
 
-        # 2. Add Prescription if provided (unindented so it runs even without a lab order)
-        if med_name:
-            Prescription.objects.create(
-                visit=visit,
-                hospital=request.user.hospital,
-                prescribed_by=request.user,
-                medication_name=med_name,
-                dosage_instructions=request.POST.get('dosage_instructions', '').strip(),
-                quantity=int(request.POST.get('quantity') or 1)
-            )
+        # 3. Create Prescription(s) ONLY when sending to Pharmacy
+        if action == 'SEND_TO_PHARMACY':
+            for med_name, dosage, qty in valid_meds:
+                Prescription.objects.create(
+                    visit=visit,
+                    hospital=request.user.hospital,
+                    prescribed_by=request.user,
+                    medication_name=med_name,
+                    dosage_instructions=dosage,
+                    quantity=qty,
+                )
 
-        # 3. Route patient to the next department
+        # 4. Route patient to the chosen department
         status_map = {
             'SEND_TO_LAB': 'LAB',
             'SEND_TO_PHARMACY': 'PHARMACY',
@@ -349,6 +364,7 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
 
         messages.success(request, f"Visit updated and routed to {visit.get_status_display()}.")
         return redirect('doctor_queue')
+
 
 
 class LabTechUpdateView(HospitalRoleRequiredMixin, View):
@@ -381,27 +397,75 @@ class LabTechUpdateView(HospitalRoleRequiredMixin, View):
 
 
 class LabQueueView(HospitalRoleRequiredMixin, View):
-    """Shows pending lab tests only-no access to doctor notes or billing."""
+    """Groups pending lab tests by patient visit—no access to doctor notes or billing."""
     allowed_roles = ['LAB_TECH', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
-        qs = LabOrder.objects.filter(hospital=request.user.hospital, is_completed=False)
-        if request.user.role == 'LAB_TECH':
-            qs = qs.filter(Q(assigned_lab_tech=request.user) | Q(assigned_lab_tech__isnull=True))
-
+        pending_orders_qs = (
+            LabOrder.objects.filter(is_completed=False)
+            .select_related('ordered_by')
+            .order_by('created_at')
+        )
+        visits_with_labs = (
+            Visit.objects.filter(
+                hospital=request.user.hospital,
+                lab_orders__is_completed=False,
+            )
+            .distinct()
+            .select_related('patient', 'assigned_doctor')
+            .prefetch_related(
+                Prefetch('lab_orders', queryset=pending_orders_qs, to_attr='pending_lab_orders')
+            )
+            .order_by('updated_at')
+        )
         return render(request, 'clinical/lab_queue.html', {
-            'pending_orders': qs.select_related('visit__patient', 'ordered_by', 'assigned_lab_tech').order_by('created_at')
+            'visits_with_labs': visits_with_labs,
         })
+
+
+class LabBatchUpdateView(HospitalRoleRequiredMixin, View):
+    """Submits findings for all pending lab tests on a visit at once and returns patient to Doctor."""
+    allowed_roles = ['LAB_TECH', 'DOCTOR', 'HOSPITAL_ADMIN']
+
+    @transaction.atomic
+    def post(self, request, visit_id):
+        visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
+        pending_orders = visit.lab_orders.filter(is_completed=False)
+
+        if not pending_orders.exists():
+            messages.info(request, "No pending lab orders found for this patient.")
+            return redirect('lab_queue')
+
+        now = timezone.now()
+        for order in pending_orders:
+            notes = request.POST.get(f'result_notes_{order.id}', '').strip()
+            if not notes:
+                messages.error(request, f"Please enter findings for {order.test_name} before submitting.")
+                return redirect('lab_queue')
+
+            order.result_notes = notes
+            order.is_completed = True
+            order.completed_by = request.user
+            order.completed_at = now
+            order.save()
+
+        visit.status = 'DOCTOR'
+        visit.save(update_fields=['status', 'updated_at'])
+
+        messages.success(request, f"All lab results for {visit.patient.full_name} uploaded. Patient returned to Doctor.")
+        return redirect('lab_queue')
+
 
 class PharmacyQueueView(HospitalRoleRequiredMixin, View):
     """Pharmacist dispenses prescribed drugs, adds drug cost to Invoice, and routes to checkout."""
     allowed_roles = ['PHARMACIST', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
+        pending_rx_qs = Prescription.objects.filter(is_dispensed=False).order_by('created_at')
         queue = (
             Visit.objects.filter(hospital=request.user.hospital, status='PHARMACY')
-            .select_related('patient', 'invoice')
-            .prefetch_related('prescriptions')
+            .select_related('patient', 'invoice', 'assigned_doctor')
+            .prefetch_related(Prefetch('prescriptions', queryset=pending_rx_qs, to_attr='pending_prescriptions'))
             .order_by('updated_at')
         )
         return render(request, 'clinical/pharmacy_queue.html', {'queue': queue})
@@ -409,24 +473,39 @@ class PharmacyQueueView(HospitalRoleRequiredMixin, View):
     @transaction.atomic
     def post(self, request, visit_id):
         visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
-        med_total = request.POST.get('medication_total_cost')
+        pending_rx_qs = visit.prescriptions.filter(is_dispensed=False)
 
-        # Mark prescriptions dispensed
-        visit.prescriptions.filter(is_dispensed=False).update(
-            is_dispensed=True, dispensed_by=request.user
+        if not pending_rx_qs.exists():
+            messages.info(request, "No undispensed prescriptions found for this visit.")
+            return redirect('pharmacy_queue')
+        
+        med_cost = Decimal(str(request.POST.get('medication_total_cost') or '0'))
+        next_step = request.POST.get('next_step', 'CHECKOUT')
+
+        # Build itemized description of the newly dispensed medication for the invoice
+        med_summary = ", ".join(f"{rx.medication_name} (rx{rx.quantity})" for rx in pending_rx_qs)
+
+        pending_rx_qs.update(
+            is_dispensed=True,
+            dispensed_by=request.user 
         )
 
-        # Append pharmacy total to the patient's open invoice
-        if med_total and float(med_total) > 0:
+        # Append this dispensing round to the same master Invoice (never overwrited earlier charges)
+        if med_cost > 0:
             BillItem.objects.create(
                 invoice=visit.invoice,
                 category='PHARMACY',
-                description="Pharmacy Medications Dispensed",
-                amount=med_total
+                description=f"Pharmacy: {med_summary}",
+                amount=med_cost,
             )
+        if next_step == 'RETURN_TO_DOCTOR':
+            visit.status = 'DOCTOR'
+            msg = f"Dispensed medication for {visit.patient.full_name} and returned patient to Doctor."
+        else:
+            visit.status = 'CHECKOUT'
+            msg = f"Dispensed medication for {visit.patient.full_name} and forwarded to checkout."
 
-        visit.status = 'CHECKOUT'
-        visit.save()
-        messages.success(request, f"Medications dispensed for {visit.patient.full_name}. Sent to Checkout.")
+        visit.save(update_fields=['status', 'updated_at'])
+        messages.success(request, msg)
         return redirect('pharmacy_queue')
 

@@ -2,7 +2,7 @@
 {% block title %}Consult: {{ visit.patient.full_name }}{% endblock %}
 
 {% block content %}
-<div class="d-flex  justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h3 class="fw-bold mb-0">{{ visit.patient.full_name }}</h3>
         <p class="text-muted small mb-0">
@@ -20,17 +20,17 @@
 </div>
 
 <div class="row g-4">
-    <!--- Left Column: Clinical Notes, Diagnosis & Routinf Form -->
-    <div class="col-lg-6">
+    <!-- Left Column (7 cols): Clinical Notes, Diagnosis & Mutually Exclusive Routing Form -->
+    <div class="col-lg-7">
         <div class="card-hms p-4 mb-4">
-            <form action="{% url 'doctor_consult' visit.id %}" method="post">
+            <form action="{% url 'doctor_consult' visit.id %}" method="post" id="consultRoutingForm">
                 {% csrf_token %}
 
                 <h5 class="fw-bold mb-3"><i class="bi bi-clipboard2-pulse text-teal me-2"></i>Clinical Assessment</h5>
 
                 <div class="mb-3">
-                    <label class="form-label small fw-medium">Clinical Notes & Observations</label>
-                    <textarea name="doctor_notes" rows="4" class="form-control" placeholder="History of preseting illness, physical exam findings...">{{ visit.doctor_notes }}</textarea> 
+                    <label class="form-label small fw-medium">Clinical Notes &amp; Observations</label>
+                    <textarea name="doctor_notes" rows="4" class="form-control" placeholder="History of presenting illness, physical exam findings...">{{ visit.doctor_notes }}</textarea>
                 </div>
                 <div class="mb-4">
                     <label class="form-label small fw-medium">Diagnosis (Preliminary or Final)</label>
@@ -39,58 +39,86 @@
 
                 <hr class="my-4">
 
-                <!-- Optional Lab Request -->
-                <h6 class="fw-bold mb-2"><i class="bi bi-eyedropper text-teal me-2"></i>Order Lab Test</h6>
-                <div class="mb-4">
-                    <select name="lab_service_id" class="form-select">
-                        <option value="">--Select Lab Test to Order --</option>
+                <!-- Step 1: Doctor Chooses Next Destination -->
+                <h6 class="fw-bold mb-2"><i class="bi bi-signpost-split text-teal me-2"></i>Next Step / Patient Destination</h6>
+                <div class="btn-group w-100 mb-4" role="group" aria-label="Routing Destination">
+                    <input type="radio" class="btn-check" name="action" id="routeLab" value="SEND_TO_LAB" autocomplete="off" checked>
+                    <label class="btn btn-outline-primary" for="routeLab">
+                        <i class="bi bi-eyedropper me-1"></i>Send to Lab
+                    </label>
+
+                    <input type="radio" class="btn-check" name="action" id="routePharmacy" value="SEND_TO_PHARMACY" autocomplete="off">
+                    <label class="btn btn-outline-info" for="routePharmacy">
+                        <i class="bi bi-capsule me-1"></i>Send to Pharmacy
+                    </label>
+
+                    <input type="radio" class="btn-check" name="action" id="routeCheckout" value="COMPLETE" autocomplete="off">
+                    <label class="btn btn-outline-success" for="routeCheckout">
+                        <i class="bi bi-check2-circle me-1"></i>Complete &amp; Checkout
+                    </label>
+                </div>
+
+                <!-- Lab Tests Multi-Select Checklist (Active only when Send to Lab is chosen) -->
+                <fieldset id="labSection" class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-eyedropper text-primary me-2"></i>Select Laboratory Tests (One or more)</h6>
+                        <span class="badge bg-primary-subtle text-primary-emphasis" id="selectedLabCount">0 selected</span>
+                    </div>
+                    <div class="border rounded-3 p-3" style="max-height: 230px; overflow-y: auto;">
+                        <div class="row g-2">
                             {% for service in lab_services %}
-                                <option value="{{ service.id }}">{{ service.name }} (KES {{service.price }})</option>
+                                <div class="col-md-6">
+                                    <div class="form-check">
+                                        <input class="form-check-input lab-test-checkbox"
+                                               type="checkbox"
+                                               name="lab_service_ids"
+                                               value="{{ service.id }}"
+                                               id="labTest_{{ service.id }}">
+                                        <label class="form-check-label small" for="labTest_{{ service.id }}">
+                                            {{ service.name }}
+                                            <span class="text-muted">(KES {{ service.price }})</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            {% empty %}
+                                <div class="col-12 small text-muted">No active laboratory tests configured in Service Catalog.</div>
                             {% endfor %}
-                    </select>
-                </div>
-                <div class="mb-4">
-                    <label class="form-label small fw-medium">Assign Specific Lab Technician</label>
-                    <select name="assigned_lab_tech_id" class="form-select">
-                        <option value="">-- Select Lab Technician --</option>
-                        {% for tech in lab_techs %}
-                            <option value="{{ tech.id }}">{{ tech.get_full_name|default:tech.username }}</option>
-                        {% endfor %}
-                    </select>
-                </div>
+                        </div>
+                    </div>
+                </fieldset>
 
-                <!-- Optional Prescription -->
-                <h6 class="fw-bold mb-2"><i class="bi bi-capsule text-teal me-2"></i>Add Prescription (Optional)</h6>
-                <div class="row g-2 mb-4">
-                    <div class="col-md-5">
-                        <input type="text" name="medication_name" class="form-control" placeholder="Medication name (e.g. Amoxicillin 500mg)">
+                <!-- Prescription Section (Supports Multiple Medications; Disabled when Send to Lab is chosen) -->
+                <fieldset id="pharmacySection" class="mb-4 d-none" disabled>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0"><i class="bi bi-capsule text-info me-2"></i>Add Prescription(s)</h6>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="addMedicationRowBtn">
+                            <i class="bi bi-plus-circle me-1"></i>Add Another Drug
+                        </button>
                     </div>
-                    <div class="col-md-5">
-                        <input type="text" name="dosage_instructions" class="form-control" placeholder="Dosage (e.g. 1 tab 3x daily for 5 days)">
+                    <div id="medicationRowsContainer" class="d-flex flex-column gap-2">
+                        <div class="row g-2 medication-row">
+                            <div class="col-md-5">
+                                <input type="text" name="medication_name[]" class="form-control form-control-sm" placeholder="Medication (e.g. Amoxicillin 500mg)">
+                            </div>
+                            <div class="col-md-5">
+                                <input type="text" name="dosage_instructions[]" class="form-control form-control-sm" placeholder="Dosage (e.g. 1 tab 3x daily x 5 days)">
+                            </div>
+                            <div class="col-md-2">
+                                <input type="number" name="quantity[]" value="1" min="1" class="form-control form-control-sm" placeholder="Qty">
+                            </div>
+                        </div>
                     </div>
-                    <div class="col-md-2">
-                        <input type="number" name="quantity" value="1" min="1" class="form-control" placeholder="Qty">
-                    </div>
-                </div>
+                </fieldset>
 
-                <!-- Routing Buttons -->
-                <div class="d-flex flex-wrap gap-2 pt-2">
-                    <button type="submit" name="action" value="SEND_TO_LAB" class="btn btn-outline-primary">
-                        <i class="bi bi-flask me-1"></i>Save & Send to Lab
-                    </button>
-                    <button type="submit" name="action" value="SEND_TO_PHARMACY" class="btn btn-outline-info">
-                        <i class="bi bi-capsule-pill me-1"></i>Save & Send to Pharmacy
-                    </button>
-                    <button type="submit" name="action" value="COMPLETE" class="btn btn-teal ms-auto">
-                        <i class="bi bi-check2-circle me-1"></i>Complete Visit & Send to Checkout 
-                    </button>
-                </div>
+                <button type="submit" class="btn btn-teal w-100 py-2" id="submitConsultBtn">
+                    <i class="bi bi-eyedropper me-1"></i>Save Assessment &amp; Send to Lab
+                </button>
             </form>
         </div>
     </div>
 
-    <!-- Right Column: Vitals, Completed Lab Results & Past History -->
-    <div class="col-lg-6">
+    <!-- Right Column (5 cols): Vitals, Completed Lab Results, Current Prescriptions & Past History -->
+    <div class="col-lg-5">
         <!-- Triage Vitals Card -->
         <div class="card-hms p-3 mb-3">
             <h6 class="fw-bold text-center mb-2">Triage Vitals</h6>
@@ -132,7 +160,7 @@
                         {% endif %}
                     </div>
                     {% if order.result_notes %}
-                        <div class="small mt-1 text-body-secondary">{{ order.result.notes }}</div>
+                        <div class="small mt-1 text-body-secondary">{{ order.result_notes }}</div>
                     {% endif %}
                 </div>
             {% empty %}
@@ -140,13 +168,34 @@
             {% endfor %}
         </div>
 
+                <!-- Prescriptions Given During Current Visit (Tracks Round 1 & Round 2) -->
+        {% if visit.prescriptions.exists %}
+        <div class="card-hms p-3 mb-3">
+            <h6 class="fw-bold text-center mb-2">Current Visit Medications</h6>
+            {% for rx in visit.prescriptions.all %}
+                <div class="border rounded-2 p-2 mb-2 d-flex justify-content-between align-items-center">
+                    <div>
+                        <strong class="small">{{ rx.medication_name }}</strong>
+                        <span class="small text-muted">(x{{ rx.quantity }})</span>
+                        <div class="small text-muted">{{ rx.dosage_instructions }}</div>
+                    </div>
+                    {% if rx.is_dispensed %}
+                        <span class="badge bg-success-subtle text-success-emphasis">Dispensed</span>
+                    {% else %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis">Queued</span>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
         <!-- Past Medical History -->
         <div class="card-hms p-3">
             <h6 class="fw-bold text-center mb-2">Previous Visits ({{ local_history.count }})</h6>
             {% for past in local_history %}
                 <div class="border-bottom pb-2 mb-2 small">
                     <div class="fw-semibold">{{ past.created_at|date:"d M Y" }}</div>
-                    <div class="text-muted">Diagnosis: {{ past.final_diagnosis|default:"Not recorder" }}</div>
+                    <div class="text-muted">Diagnosis: {{ past.final_diagnosis|default:"Not recorded" }}</div>
                 </div>
             {% empty %}
                 <p class="small text-muted mb-0">First visit at this facility.</p>
@@ -154,7 +203,7 @@
 
             {% if shared_external_history %}
                 <hr>
-                <h6 class="fw-bold text-teal small mb-2">Shared Records From other Hospitals</h6>
+                <h6 class="fw-bold text-teal small mb-2">Shared Records From Other Hospitals</h6>
                 {% for ext in shared_external_history %}
                     <div class="border-bottom pb-2 mb-2 small">
                         <div class="fw-semibold">{{ ext.hospital.name }} ({{ ext.created_at|date:"d M Y" }})</div>
@@ -165,4 +214,87 @@
         </div>
     </div>
 </div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const routeRadios = document.querySelectorAll('input[name="action"]');
+        const labSection = document.getElementById('labSection');
+        const pharmacySection = document.getElementById('pharmacySection');
+        const submitBtn = document.getElementById('submitConsultBtn');
+        const labCheckboxes = document.querySelectorAll('.lab-test-checkbox');
+        const selectedLabCount = document.getElementById('selectedLabCount');
+
+        function updateSelectedCount() {
+            const count = document.querySelectorAll('.lab-test-checkbox:checked').length;
+            selectedLabCount.textContent = `${count} selected`;
+        }
+
+        labCheckboxes.forEach((cb) => cb.addEventListener('change', updateSelectedCount));
+
+        function toggleRoutingMode() {
+            const selected = document.querySelector('input[name="action"]:checked')?.value;
+
+            if (selected === 'SEND_TO_LAB') {
+                labSection.disabled = false;
+                labSection.classList.remove('d-none');
+
+                pharmacySection.disabled = true;
+                pharmacySection.classList.add('d-none');
+
+                submitBtn.innerHTML = '<i class="bi bi-eyedropper me-1"></i>Save Assessment &amp; Send to Lab';
+            } else if (selected === 'SEND_TO_PHARMACY') {
+                labSection.disabled = true;
+                labSection.classList.add('d-none');
+
+                pharmacySection.disabled = false;
+                pharmacySection.classList.remove('d-none');
+
+                submitBtn.innerHTML = '<i class="bi bi-capsule-pill me-1"></i>Save Assessment &amp; Send to Pharmacy';
+            } else {
+                labSection.disabled = true;
+                labSection.classList.add('d-none');
+
+                pharmacySection.disabled = true;
+                pharmacySection.classList.remove('d-none');
+
+                submitBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Complete Visit &amp; Send to Checkout';
+            }
+        }
+
+        routeRadios.forEach((radio) => radio.addEventListener('change', toggleRoutingMode));
+        toggleRoutingMode();
+
+        // Add / Remove multiple medication rows
+        const medContainer = document.getElementById('medicationRowsContainer');
+        const addMedBtn = document.getElementById('addMedicationRowBtn');
+        if (addMedBtn && medContainer) {
+            addMedBtn.addEventListener('click', () => {
+                const row = document.createElement('div');
+                row.className = 'row g-2 medication-row';
+                row.innerHTML = `
+                    <div class="col-md-5">
+                        <input type="text" name="medication_name[]" class="form-control form-control-sm" placeholder="Medication name">
+                    </div>
+                    <div class="col-md-4">
+                        <input type="text" name="dosage_instructions[]" class="form-control form-control-sm" placeholder="Dosage instructions">
+                    </div>
+                    <div class="col-md-2">
+                        <input type="number" name="quantity[]" value="1" min="1" class="form-control form-control-sm" placeholder="Qty">
+                    </div>
+                    <div class="col-md-1">
+                        <button type="button" class="btn btn-outline-danger btn-sm w-100 remove-med-row" title="Remove">&times;</button>
+                    </div>
+                `;
+                medContainer.appendChild(row);
+            });
+
+            medContainer.addEventListener('click', (e) => {
+                if (e.target.classList.contains('remove-med-row')) {
+                    e.target.closest('.medication-row').remove();
+                }
+            });
+        }
+    });
+</script>
 {% endblock %}
+
