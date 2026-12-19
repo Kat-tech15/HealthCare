@@ -34,7 +34,7 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
             Visit.objects.filter(hospital=hospital)
             .exclude(status='COMPLETED')
             .select_related('patient', 'invoice', 'assigned_nurse', 'assigned_doctor')
-            .order_by('-created_at')
+            .order_by('-created_at')[:6]
         )
 
         # Fetch active nurses and doctors for assignment dropdowns
@@ -47,6 +47,19 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
             'nurses': nurses,
         })
 
+class ActiveVisitsView(HospitalRoleRequiredMixin, View):
+    """Allows the receptionist to view all active visits"""
+    allowed_roles = ['RECEPTIONIST', 'DOCTOR']
+
+    def get(self, request): 
+        hospital=request.user.hospital
+        all_visits = (
+            Visit.objects.filter(hospital=hospital)
+            .exclude(status='COMPLETED')
+            .select_related('patient', 'invoice', 'assigned_nurse', 'assigned_doctor')
+            .order_by('-created_at')
+        )
+        return render(request, 'clinical/active_visits.html')
 
 class ReceptionCheckInView(HospitalRoleRequiredMixin, View):
     """
