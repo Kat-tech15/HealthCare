@@ -25,20 +25,23 @@ class PatientDashboardView(PatientPortalRequiredMixin, View):
         return render(request, 'portal/dashboard.html', {
             'patient': self.patient,
             'visits': visits,
-            'prescription': active_prescriptions,
+            'prescriptions': active_prescriptions,
         })
 
 class PatientDownloadReceiptView(PatientPortalRequiredMixin, View):
     """Lets the patient download their official PDF receipt for any of their own visits."""
     def get(self, request, invoice_id):
-        # Strictly scoped to self.patient so patients can never acces someone else's invoice
+        # Strictly scoped to self.patient so patients can never access someone else's invoice
         invoice = get_object_or_404(
-            Invoice, id=invoice_id, visit__patient=self.patient
+            Invoice.objects.select_related('hospital', 'visit', 'visit__patient'),
+            id=invoice_id,
+            visit__patient=self.patient,
         )
 
         context = {
             'hospital': invoice.hospital,
             'patient': self.patient,
+            'visit': invoice.visit,
             'invoice': invoice,
             'items': invoice.items.all().order_by('created_at'),
             'payments': invoice.payments.filter(status='COMPLETED').order_by('completed_at'),
@@ -50,27 +53,26 @@ class PatientDownloadReceiptView(PatientPortalRequiredMixin, View):
         )
 
 class PatientDownloadDischargeView(PatientPortalRequiredMixin, View):
-    """Allows an authenticated patient to download their own visit discharge summary PDF"""
-    def get(self, request):
-        patient_id = request.session.get('authenticated_patient_id')
+    """Allows an authenticated patient to download their own visit discharge summary PDF."""
+    def get(self, request, visit_id):
         visit = get_object_or_404(
             Visit.objects.select_related('hospital', 'patient', 'assigned_doctor'),
             id=visit_id,
-            patient_id=patient_id,
+            patient=self.patient,
         )
 
         context = {
             'visit': visit,
             'hospital': visit.hospital,
-            'patient': visit.patient,
-            'lab_orders': visti.lab_orders.filter(is_completed=True),
+            'patient': self.patient,
+            'lab_orders': visit.lab_orders.filter(is_completed=True),
             'prescriptions': visit.prescriptions.all(),
         }
-        filename = f"Discharge_summary_{visit.patient.patient_number}_{visit.created_at:%Y%m%d}.pdf"
+        filename = f"Discharge_Summary_{self.patient.patient_number}_{visit.created_at:%Y%m%d}.pdf"
         return render_pdf_response('documents/discharge_summary.html', context, filename)
 
 class ToggleCrossHospitalConsentView(PatientPortalRequiredMixin, View):
-    """Allows the patient to grant or revoke permission fot other hospitals to view a past visit."""
+    """Allows the patient to grant or revoke permission for other hospitals to view a past visit."""
     def post(self, request, visit_id):
         visit = get_object_or_404(Visit, id=visit_id, patient=self.patient)
         visit.consent_granted_to_other_hospitals = not visit.consent_granted_to_other_hospitals
@@ -82,7 +84,7 @@ class ToggleCrossHospitalConsentView(PatientPortalRequiredMixin, View):
             patient=self.patient,
             hospital=visit.hospital,
             action='CONSENT_GRANTED',
-            details=f"Patient {status_text} cross-hospital sharing for visit {str(visit.id)[:8]}" 
+            details=f"Patient {status_text} cross-hospital sharing for visit {str(visit.id)[:8]}"
         )
 
         messages.success(
@@ -92,12 +94,12 @@ class ToggleCrossHospitalConsentView(PatientPortalRequiredMixin, View):
         return redirect('patient_portal_dashboard')
 
 class PatientLogoutView(View):
-    """Clears the patient portal session and redirects to patient OTP login"""
+    """Clears the patient portal session and redirects to patient OTP login."""
     def post(self, request):
         request.session.pop('authenticated_patient_id', None)
         request.session.pop('otp_phone', None)
         messages.success(request, "You have been securely logged out of your health portal.")
         return redirect('patient_login')
-    
+
     def get(self, request):
         return self.post(request)
