@@ -13,7 +13,7 @@ from clinical.models import Patient, Visit
 from payments.models import Payment
 from billing.models import ServiceCatalog
 from django.core.exceptions import PermissionDenied
-
+from django.core.paginator import Paginator
 
 def get_role_redirect_url(user: User) -> str:
     """Routes each authenticated staff memeber straight to their department queue."""
@@ -304,7 +304,7 @@ class PatientVerifyOTPView(View):
 
 class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):
     """Executive overview strictly scoped to the Hospital Admin's facility."""
-    allowed_hosts = ['HOSPITAL_ADMIN']
+    allowed_roles = ['HOSPITAL_ADMIN']
 
     def get(self, request):
         hospital = request.user.hospital
@@ -318,7 +318,7 @@ class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):
             .annotate(total=Sum('amount'))
             .order_by('-total')
         )
-
+        all_services = ServiceCatalog.objects.filter(hospital=hospital).order_by('category', 'name')
         context = {
             'hospital': hospital,
             'today_patient_count': today_visits.count(),
@@ -326,6 +326,34 @@ class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):
             'today_revenue': today_payments.aggregate(total=Sum('amount'))['total'] or 0,
             'revenue_by_method': revenue_by_method,
             'staff_members': User.objects.filter(hospital=hospital).order_by('role', 'username'),
-            'services': ServiceCatalog.objects.filter(hospital=hospital).order_by('category', 'name')[:6],
+            'services': all_services[:5],
+            'total_services_count': all_services.count(),
         }
         return render(request, 'accounts/hospital_admin_dashboard.html', context)
+
+class HospitalServiceListView(HospitalRoleRequiredMixin, View):
+    """Display the full Hospital Service Catalog with category and serching filtering."""
+    allowed_roles = ['HOSPITAL_ADMIN']
+    template_name = 'accounts/hospital_services.html'
+
+    def get(self, request):
+        hospital = request.user.hospital
+        category = request.GET.get('category', '').strip()
+        query = request.GET.get('q', '').strip()
+
+        services_qs = ServiceCatalog.objects.filter(hospital=hospital).order_by('category', 'name')
+        if category:
+            services_qs = services_qs.filter(category=category)
+        if query:
+            services_qs = services_qs.filter(name__icontains=query)
+
+        paginator = Paginator(services_qs, 15) # 15 services per page
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        return render(request, self.template_name, {
+            'hospital': hospital,
+            'page_obj': page_obj,
+            'total_count': paginator.count,
+            'selected_category': category,
+            'query': query,
+        })

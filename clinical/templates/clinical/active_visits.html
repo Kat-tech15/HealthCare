@@ -1,76 +1,127 @@
 {% extends 'base.html' %}
-{% block title %}Active Visits | AfyaCore HMS {% endblock %}
+{% block title %}All Active Visits | {{ request.user.hospital.name }}{% endblock %}
 
 {% block content %}
-<div class="card-hms p-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="fw-bold mb-3">Active Patients ({{ active_visits.count }})</h5>
-                <span class="small text-muted" id="liveSyncBadge">
-                    <i class="bi bi-arrow-repeat text-teal">Live status active</i>
-                </span>
-            </div>
-            <div class="table-responsive">
-                <table class="table align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Patient</th>
-                            <th>Current Stage</th>
-                            <th>Balance Due</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for visit in all_visits %}
-                            <tr>
-                                <td>
-                                    <div class="fw-semibold">{{ visit.patient.full_name }}</div>
-                                    <div class="small text-muted">{{ visit.patient.patient_number }}</div>
-                                </td>
-                                <td>
-                                    {% if visit.status == 'AWAITING_PAYMENT' %}
-                                        <span class="badge bg-warning-subtle text-warning-emphasis bordr">
-                                            <i class="bi bi-hourlglass-split me-1"></i>{{ visit.get_status_display }}
-                                        </span>
-                                    {% else %}
-                                        <span class="badge bg-primary-subtle text-primary-emphasis border">
-                                            {{ visit.get_status_display}}
-                                        </span>
-                                    {% endif %}
-                                </td>
-                                <td class="fw-medium">KES {{ visit.invoice.balance_due }}</td>
-                                <td class="text-end">
-                                    {% if visit.status == 'AWAITING_PAYMENT' %}
-                                        <div class="d-inline-flex gap-1">
-                                            <!-- Opens Modal to confirm or edit payer phone number -->
-                                            <button type="button"
-                                                class="btn btn-teal btn-sm open-mpesa-modal"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#mpesaPromptModal"
-                                                data-action-url="{% url 'trigger_stk_push' visit.invoice.id %} "
-                                                data-patient-name="{{ visit.patient.full_name }}"
-                                                data-patient-phone="{{ visit.patient.phone }}"
-                                                data-amount="{{ visit.invoice.balance_due }}">
-                                               <i class="bi bi-phone me-1"></i>M-Pesa
-                                            </button>
-                                            <a href="{% url 'checkout_detail' visit.invoice.id %}" class="btn btn-sm btn-outline-secondary">
-                                                Cash / SHA
-                                            </a>
-                                        </div>
-                                    {% else %}
-                                        <a href="{% url 'checkout_detail' visit.invoice.id %}" class="btn btn-sm btn-outline-secondary">
-                                            Billing / Pay
-                                        </a>
-                                    {% endif %}
-                                </td>
-                            </tr>
-                         {% empty %}
-                            <tr>
-                                <td colspan="4" class="text-center text-muted py-4">No active visits right now.</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <a href="{% url 'reception_dashboard' %}" class="text-decoration-none small text-teal">
+            <i class="bi bi-arrow-left me-1"></i>Back to Reception Desk
+        </a>
+        <h3 class="fw-bold mb-0 mt-1">All Active Patients in Facility</h3>
+        <p class="text-muted small mb-0">Filter by department stage or search by patient name, ID, or phone</p>
     </div>
+    <span class="badge bg-teal text-white px-3 py-2">{{ total_count }} Active Visits</span>
+</div>
+
+<!-- Search & Stage Filter Bar -->
+<div class="card-hms p-3 mb-4">
+    <form method="get" action="{% url 'active_visits_list' %}" class="row g-2 align-items-center">
+        <div class="col-md-5">
+            <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search name, Patient No, or phone...">
+        </div>
+        <div class="col-md-4">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Active Stages</option>
+                {% for code, label in status_choices %}
+                    <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-teal btn-sm w-100">Filter</button>
+            {% if query or status_filter %}
+                <a href="{% url 'active_visits_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Paginated Active Visits Table -->
+<div class="card-hms p-4">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Patient</th>
+                    <th>Assigned Staff</th>
+                    <th>Current Stage</th>
+                    <th>Balance Due</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for visit in page_obj %}
+                <tr>
+                    <td>
+                        <div class="fw-semibold">{{ visit.patient.full_name }}</div>
+                        <div class="small text-muted">{{ visit.patient.patient_number }} &bull; {{ visit.patient.phone }}</div>
+                    </td>
+                    <td class="small">
+                        {% if visit.assigned_nurse %}
+                            <div>Nurse: <strong>{{ visit.assigned_nurse.get_full_name|default:visit.assigned_nurse.username }}</strong></div>
+                        {% endif %}
+                        {% if visit.assigned_doctor %}
+                            <div>Doctor: <strong>Dr. {{ visit.assigned_doctor.last_name|default:visit.assigned_doctor.username }}</strong></div>
+                        {% endif %}
+                        {% if not visit.assigned_nurse and not visit.assigned_doctor %}
+                            <span class="text-muted">Unassigned</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if visit.status == 'AWAITING_PAYMENT' %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis border">
+                                <i class="bi bi-hourglass-split me-1"></i>{{ visit.get_status_display }}
+                            </span>
+                        {% else %}
+                            <span class="badge bg-primary-subtle text-primary-emphasis border">
+                                {{ visit.get_status_display }}
+                            </span>
+                        {% endif %}
+                    </td>
+                    <td class="fw-medium">KES {{ visit.invoice.balance_due }}</td>
+                    <td class="text-end">
+                        <a href="{% url 'checkout_detail' visit.invoice.id %}" class="btn btn-sm btn-outline-secondary">
+                            Billing / Pay
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">No active visits match your filter.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Pagination Controls -->
+    {% if page_obj.has_other_pages %}
+    <nav class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+        <span class="small text-muted">
+            Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+        </span>
+        <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        &laquo; Previous
+                    </a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">&laquo; Previous</span></li>
+            {% endif %}
+
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        Next &raquo;
+                    </a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">Next &raquo;</span></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
 {% endblock %}

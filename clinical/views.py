@@ -11,6 +11,7 @@ from billing.models import Invoice, BillItem, ServiceCatalog
 from .models import Patient, Visit, LabOrder, Prescription
 from accounts.models import User
 from django.http import JsonResponse
+from django.core.paginator import Paginator
 
 class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
     """Shows patient search bar, new check-in form, and today's active hospital visits."""
@@ -30,11 +31,11 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
                 Q(full_name__icontains=query) 
             )[:15]
 
-        active_visits = (
+        all_active_visits = (
             Visit.objects.filter(hospital=hospital)
             .exclude(status='COMPLETED')
             .select_related('patient', 'invoice', 'assigned_nurse', 'assigned_doctor')
-            .order_by('-created_at')[:6]
+            .order_by('-created_at')
         )
 
         # Fetch active nurses and doctors for assignment dropdowns
@@ -43,23 +44,51 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
         return render(request, 'clinical/reception_dashboard.html', {
             'query': query,
             'search_results': search_results,
-            'active_visits': active_visits,
+            'total_active_count': all_active_visits.count(),
+            'active_visits': all_active_visits[:6],
             'nurses': nurses,
         })
 
 class ActiveVisitsView(HospitalRoleRequiredMixin, View):
-    """Allows the receptionist to view all active visits"""
-    allowed_roles = ['RECEPTIONIST', 'DOCTOR']
+    """Allows the Receptionist, Doctor, or Hospital Admin to view all active visits"""
+    allowed_roles = ['RECEPTIONIST', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request): 
         hospital=request.user.hospital
-        all_visits = (
+        query = request.GET.get('q', '').strip()
+        status_filter = request.GET.get('status', '').strip()
+
+        visits_qs = (
             Visit.objects.filter(hospital=hospital)
             .exclude(status='COMPLETED')
             .select_related('patient', 'invoice', 'assigned_nurse', 'assigned_doctor')
             .order_by('-created_at')
         )
-        return render(request, 'clinical/active_visits.html')
+
+        if query:
+            visits_qs = visits_qs.filter(
+                Q(patient__full_name__icontains=query) |
+                Q(patient__patient_number__icontains=query) |
+                Q(patient__phone__icontains=query) 
+            )
+        
+        if status_filter:
+            visits_qs = visits_qs.filter(status=status_filter)
+
+        paginator = Paginator(visits_qs, 15) # 15 patients per page
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        # Exclude COMPLETED from filter dropdown choices
+        active_status_choices = [
+            choice for choice in Visit.STATUS_CHOICES if choice[0] != 'COMPLETED'
+        ]
+        return render(request, 'clinical/active_visits.html', {
+            'page_obj': page_obj,
+            'total_count': paginator.count,
+            'query': query,
+            'status_filter': status_filter,
+            'status_choices': active_status_choices,
+        })
 
 class ReceptionCheckInView(HospitalRoleRequiredMixin, View):
     """

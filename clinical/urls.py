@@ -4,7 +4,7 @@ from . import views
 urlpatterns = [
     path('reception/', views.ReceptionDashboardView.as_view(), name='reception_dashboard'),
     path('reception/check-in/', views.ReceptionCheckInView.as_view(), name='reception_checkin'),
-    path('all-visits/', views.ActiveVisitsView.as_view(), name="active_visits"),
+    path('all-visits/', views.ActiveVisitsView.as_view(), name='active_visits_list'),
     path('api/awaiting-payments/', views.VisitPaymentStatusAPIView.as_view(), name="api_awaiting_payments"),
     path('triage/', views.TriageQueueView.as_view(), name='triage_queue'),
     path('triage/<uuid:visit_id>/save/', views.TriageQueueView.as_view(), name='triage_save'),

@@ -168,14 +168,12 @@
                 </table>
             </div>
 
-            {% if total_services_count > 6 %}
+             {% if total_services_count > 5 %}
             <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small text-muted">
                 <span>Showing {{ services|length }} of {{ total_services_count }} services</span>
-                {% if show_all_services %}
-                    <a href="{% url 'hospital_admin_dashboard' %}" class="text-teal text-decoration-none fw-semibold">Show Top 6</a>
-                {% else %}
-                    <a href="?all=1" class="text-teal text-decoration-none fw-semibold">View All ({{ total_services_count }}) &rarr;</a>
-                {% endif %}
+                <a href="{% url 'hospital_services_list' %}" class="btn btn-teal btn-sm px-3 fw-semibold">
+                    View All Services ({{ total_services_count }}) &rarr;
+                </a>
             </div>
             {% endif %}
         </div>
