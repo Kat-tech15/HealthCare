@@ -89,10 +89,8 @@
     </style>
     {% block extra_css %}{% endblock %}
 </head>
-{% bootstrap_javascript %}
 <body class="d-flex flex-column min-vh-100">
    
-
     <nav class="navbar navbar-expand-lg navbar-hms sticky-top py-2">
         <div class="container">
             <a href="/" class="navbar-brand d-flex align-items-center gap-2 fw-bold">
@@ -106,7 +104,13 @@
                 </span>
             </a>
 
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#hmsNavbar">
+            <button class="navbar-toggler" 
+                    type="button" 
+                    data-bs-toggle="collapse" 
+                    data-bs-target="#hmsNavbar"
+                    aria-controls="hmsNavbar"
+                    aria-expanded="false"
+                    aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
@@ -143,9 +147,12 @@
 
                 <div class="d-flex align-items-center gap-2">
                     <!-- Theme Toggle Button -->
-                    <button type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3" id="themeToggleBtn" title="Switch Theme">
+                    <button type="button" 
+                            class="btn btn-outline-secondary btn-sm rounded-pill d-inline-flex align-items-center justify-content-center" 
+                            id="themeToggleBtn"
+                            title="Switch Theme">
                         <i class="bi bi-moon-stars-fill" id="themeIcon"></i>
-                        <span class="ms-1 d-none d-sm-inline" id="themeLabel">Dark</span>
+                        <span class="ms-1 d-none d-sm-inline" id="themeLabel"></span>
                     </button>
 
                     {% if request.user.is_authenticated %}
@@ -212,15 +219,12 @@
 
         const themeToggleBtn = document.getElementById('themeToggleBtn');
         const themeIcon = document.getElementById('themeIcon');
-        const themeLabel = document.getElementById('themeLabel');
 
         function updateThemeUI(theme) {
             if (theme === 'dark') {
                 themeIcon.className = 'bi bi-sun-fill text-warning';
-                themeLabel.textContent = 'Light';
             } else {
                 themeIcon.className = 'bi bi-moon-stars-fill';
-                themeLabel.textContent = 'Dark';
             }
         }
 
