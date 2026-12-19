@@ -298,8 +298,10 @@ class PatientVerifyOTPView(View):
         otp.is_verified = True
         otp.save()
 
-        patient = Patient.objects.get(phone=phone)
+        patient = Patient.objects.filter(phone=phone).order_by('created_at').first()
         request.session['authenticated_patient_id'] = str(patient.id)
+        request.session.pop('otp_phone', None)
+        messages.success(request, f"Welcome back, {patient.full_name}!")
         return redirect('patient_portal_dashboard')
 
 class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):

@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @page {
+            size: A4;
+            margin: 1.5cm;
+        }
+        body {
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 11px;
+            color: #1e293b;
+            line-height: 1.45;
+        }
+        .header-table {
+            width: 100%;
+            border-bottom: 2px solid #0d9488;
+            padding-bottom: 10px;
+            margin-bottom: 14px;
+        }
+        .hosp-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #0d9488;
+        }
+        .doc-title {
+            font-size: 14px;
+            font-weight: bold;
+            text-align: right;
+            color: #0f172a;
+        }
+        .meta-table, .vitals-table, .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 14px;
+        }
+        .meta-table td {
+            padding: 6px 10px;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+        .section-heading {
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #0d9488;
+            border-bottom: 1px solid #cbd5e1;
+            padding-bottom: 3px;
+            margin-top: 12px;
+            margin-bottom: 8px;
+        }
+        .vitals-table th, .vitals-table td {
+            border: 1px solid #e2e8f0;
+            padding: 6px 8px;
+            text-align: center;
+        }
+        .vitals-table th {
+            background-color: #f1f5f9;
+            font-size: 10px;
+            color: #475569;
+        }
+        .notes-box {
+            padding: 8px 10px;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            margin-bottom: 12px;
+        }
+        .items-table th {
+            background-color: #0d9488;
+            color: #ffffff;
+            text-align: left;
+            padding: 6px 8px;
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+        .items-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+        .signoff-table {
+            width: 100%;
+            margin-top: 28px;
+        }
+        .footer {
+            margin-top: 20px;
+            padding-top: 8px;
+            border-top: 1px solid #cbd5e1;
+            text-align: center;
+            font-size: 9px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <!-- Facility Header -->
+    <table class="header-table">
+        <tr>
+            <td>
+                <div class="hosp-name">{{ hospital.name }}</div>
+                <div>{{ hospital.location }}{% if hospital.hospital_phone %} &bull; Tel: {{ hospital.hospital_phone }}{% endif %}</div>
+            </td>
+            <td class="doc-title">
+                CLINICAL DISCHARGE SUMMARY<br>
+                <span style="font-size: 10px; font-weight: normal; color: #475569;">
+                    Generated: {% now "d M Y, H:i" %}
+                </span>
+            </td>
+        </tr>
+    </table>
+
+    <!-- Patient & Visit Details -->
+    <table class="meta-table">
+        <tr>
+            <td width="55%">
+                <strong>Patient Name:</strong> {{ patient.full_name }}<br>
+                <strong>Patient ID:</strong> {{ patient.patient_number }}<br>
+                <strong>Gender:</strong> {{ patient.get_gender_display }}<br>
+                <strong>Phone:</strong> {{ patient.phone }}
+            </td>
+            <td width="45%">
+                <strong>Visit Date:</strong> {{ visit.created_at|date:"d M Y, H:i" }}<br>
+                <strong>Attending Doctor:</strong>
+                {% if visit.assigned_doctor %}
+                    Dr. {{ visit.assigned_doctor.get_full_name|default:visit.assigned_doctor.username }}
+                {% else %}
+                    Facility Clinician
+                {% endif %}<br>
+                <strong>Allergies:</strong> {{ patient.allergies|default:"None recorded" }}<br>
+                <strong>Visit Status:</strong> {{ visit.get_status_display }}
+            </td>
+        </tr>
+    </table>
+
+    <!-- Triage Vitals -->
+    <div class="section-heading">Triage Vitals</div>
+    {% if visit.triage_vitals %}
+    <table class="vitals-table">
+        <thead>
+            <tr>
+                <th>Blood Pressure</th>
+                <th>Temperature</th>
+                <th>Weight</th>
+                <th>Pulse Rate</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>{{ visit.triage_vitals.bp|default:"-" }}</strong> mmHg</td>
+                <td><strong>{{ visit.triage_vitals.temp|default:"-" }}</strong> °C</td>
+                <td><strong>{{ visit.triage_vitals.weight|default:"-" }}</strong> kg</td>
+                <td><strong>{{ visit.triage_vitals.pulse|default:"-" }}</strong> bpm</td>
+            </tr>
+        </tbody>
+    </table>
+    {% else %}
+    <div class="notes-box">No triage vitals recorded for this visit.</div>
+    {% endif %}
+
+    <!-- Chief Complaint, Clinical Notes & Final Diagnosis -->
+    <div class="section-heading">Clinical Assessment &amp; Diagnosis</div>
+    <div class="notes-box">
+        <strong>Chief Complaint:</strong> {{ visit.chief_complaint|default:"Not recorded" }}<br><br>
+        <strong>Clinical Notes &amp; Findings:</strong><br>
+        {{ visit.doctor_notes|default:"No clinical notes recorded."|linebreaksbr }}<br><br>
+        <strong>Working / Final Diagnosis:</strong>
+        <span style="color: #0f172a; font-weight: bold;">{{ visit.final_diagnosis|default:"Pending final diagnosis" }}</span>
+    </div>
+
+    <!-- Laboratory Investigations -->
+    {% if lab_orders %}
+    <div class="section-heading">Laboratory Investigations &amp; Results</div>
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th width="35%">Test Name</th>
+                <th width="65%">Findings / Reference Notes</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for order in lab_orders %}
+            <tr>
+                <td><strong>{{ order.test_name }}</strong></td>
+                <td>{{ order.result_notes|default:"Completed" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <!-- Prescribed Medications -->
+    <div class="section-heading">Prescribed Medications &amp; Treatment Plan</div>
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th width="40%">Medication</th>
+                <th width="45%">Dosage &amp; Instructions</th>
+                <th width="15%">Qty</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for rx in prescriptions %}
+            <tr>
+                <td><strong>{{ rx.medication_name }}</strong></td>
+                <td>{{ rx.dosage_instructions|default:"As directed" }}</td>
+                <td>{{ rx.quantity }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="3" style="text-align: center; color: #64748b;">No medications prescribed on this visit.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Clinician Sign-Off -->
+    <table class="signoff-table">
+        <tr>
+            <td width="60%">
+                <strong>Clinician Signature:</strong> ___________________________
+            </td>
+            <td width="40%" style="text-align: right;">
+                <strong>Facility Stamp:</strong> _____________________
+            </td>
+        </tr>
+    </table>
+
+    <div class="footer">
+        {{ hospital.name }} &bull; Confidential Medical Record &bull; Generated by AfyaCore Health
+    </div>
+</body>
+</html>

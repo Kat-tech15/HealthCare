@@ -27,7 +27,7 @@ def send_patient_otp(raw_phone: str, purpose: str = 'PATIENT_LOGIN') -> OTPverif
 
     if settings.DEBUG:
         # Print to terminal during local testing 
-        print(f"[DEV SMS to {phone}]: {message}")
+        print(f"\n[DEV SMS to {phone}]: {message}\n")
     else:
         africastalking.initialize(settings.AT_USERNAME, settings.AT_API_KEY)
         sms = africastalking.SMS

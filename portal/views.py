@@ -49,6 +49,26 @@ class PatientDownloadReceiptView(PatientPortalRequiredMixin, View):
             filename=f"{invoice.invoice_number}_Receipt.pdf"
         )
 
+class PatientDownloadDischargeView(PatientPortalRequiredMixin, View):
+    """Allows an authenticated patient to download their own visit discharge summary PDF"""
+    def get(self, request):
+        patient_id = request.session.get('authenticated_patient_id')
+        visit = get_object_or_404(
+            Visit.objects.select_related('hospital', 'patient', 'assigned_doctor'),
+            id=visit_id,
+            patient_id=patient_id,
+        )
+
+        context = {
+            'visit': visit,
+            'hospital': visit.hospital,
+            'patient': visit.patient,
+            'lab_orders': visti.lab_orders.filter(is_completed=True),
+            'prescriptions': visit.prescriptions.all(),
+        }
+        filename = f"Discharge_summary_{visit.patient.patient_number}_{visit.created_at:%Y%m%d}.pdf"
+        return render_pdf_response('documents/discharge_summary.html', context, filename)
+
 class ToggleCrossHospitalConsentView(PatientPortalRequiredMixin, View):
     """Allows the patient to grant or revoke permission fot other hospitals to view a past visit."""
     def post(self, request, visit_id):
@@ -72,8 +92,12 @@ class ToggleCrossHospitalConsentView(PatientPortalRequiredMixin, View):
         return redirect('patient_portal_dashboard')
 
 class PatientLogoutView(View):
+    """Clears the patient portal session and redirects to patient OTP login"""
     def post(self, request):
-        request.session.pop('aunthenticated_patient_id', None)
+        request.session.pop('authenticated_patient_id', None)
         request.session.pop('otp_phone', None)
-        messages.info(request, "You have been securely logged out.")
+        messages.success(request, "You have been securely logged out of your health portal.")
         return redirect('patient_login')
+    
+    def get(self, request):
+        return self.post(request)

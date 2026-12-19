@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @page {
+            size: A4;
+            margin: 1.5cm;
+        }
+        body {
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 11px;
+            color: #1e293b;
+            line-height: 1.45;
+        }
+        .header-table {
+            width: 100%;
+            border-bottom: 2px solid #0d9488;
+            padding-bottom: 10px;
+            margin-bottom: 16px;
+        }
+        .hosp-name {
+            font-size: 18px;
+            font-weight: bold;
+            color: #0d9488;
+            margin: 0;
+        }
+        .doc-title {
+            font-size: 14px;
+            font-weight: bold;
+            text-align: right;
+            color: #0f172a;
+        }
+        .meta-table {
+            width: 100%;
+            margin-bottom: 16px;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+        }
+        .meta-table td {
+            padding: 6px 10px;
+            vertical-align: top;
+        }
+        .items-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 16px;
+        }
+        .items-table th {
+            background-color: #0d9488;
+            color: #ffffff;
+            text-align: left;
+            padding: 7px 8px;
+            font-size: 10px;
+            text-transform: uppercase;
+        }
+        .items-table td {
+            padding: 7px 8px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .text-right {
+            text-align: right;
+        }
+        .totals-table {
+            width: 45%;
+            margin-left: auto;
+            border-collapse: collapse;
+            margin-bottom: 18px;
+        }
+        .totals-table td {
+            padding: 5px 8px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .totals-table tr.grand td {
+            font-weight: bold;
+            font-size: 12px;
+            color: #0d9488;
+            border-top: 2px solid #0d9488;
+            border-bottom: 2px solid #0d9488;
+        }
+        .section-heading {
+            font-size: 11px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+        .footer {
+            margin-top: 24px;
+            padding-top: 8px;
+            border-top: 1px solid #cbd5e1;
+            text-align: center;
+            font-size: 9px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <!-- Hospital Header -->
+    <table class="header-table">
+        <tr>
+            <td>
+                <div class="hosp-name">{{ hospital.name }}</div>
+                <div>{{ hospital.location }}{% if hospital.hospital_phone %} &bull; Tel: {{ hospital.hospital_phone }}{% endif %}</div>
+                {% if hospital.paybill_or_till %}
+                    <div>M-Pesa Paybill / Till: <strong>{{ hospital.paybill_or_till }}</strong></div>
+                {% endif %}
+            </td>
+            <td class="doc-title">
+                OFFICIAL RECEIPT<br>
+                <span style="font-size: 11px; font-weight: normal; color: #475569;">
+                    Invoice #{{ invoice.invoice_number }}
+                </span>
+            </td>
+        </tr>
+    </table>
+
+    <!-- Patient & Visit Metadata -->
+    {% with v=visit|default:invoice.visit %}
+    <table class="meta-table">
+        <tr>
+            <td width="55%">
+                <strong>Patient Name:</strong> {{ patient.full_name }}<br>
+                <strong>Patient No:</strong> {{ patient.patient_number }}<br>
+                <strong>Phone:</strong> {{ patient.phone }}
+            </td>
+            <td width="45%">
+                <strong>Visit Date:</strong> {{ visit.created_at|date:"d M Y, H:i" }}<br>
+                <strong>Visit Status:</strong> {{ visit.get_status_display }}<br>
+                <strong>Printed On:</strong> {% now "d M Y, H:i" %}
+            </td>
+        </tr>
+    </table>
+    {% endwith %}
+
+    <!-- Itemized Charges -->
+    <div class="section-heading">Itemized Services &amp; Charges</div>
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th width="10%">#</th>
+                <th width="25%">Category</th>
+                <th width="45%">Description</th>
+                <th width="20%" class="text-right">Amount (KES)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in items %}
+            <tr>
+                <td>{{ forloop.counter }}</td>
+                <td>{{ item.get_category_display|default:item.category }}</td>
+                <td>{{ item.description }}</td>
+                <td class="text-right">{{ item.amount }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="4" style="text-align: center; color: #64748b;">No billed items recorded.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <!-- Totals Summary -->
+    <table class="totals-table">
+        <tr>
+            <td>Total Billed:</td>
+            <td class="text-right">KES {{ invoice.total_amount }}</td>
+        </tr>
+        <tr>
+            <td>Total Paid:</td>
+            <td class="text-right">KES {{ invoice.amount_paid }}</td>
+        </tr>
+        <tr class="grand">
+            <td>Balance Due:</td>
+            <td class="text-right">KES {{ invoice.balance_due }}</td>
+        </tr>
+    </table>
+
+    <!-- Completed Payments Breakdown -->
+    {% if payments %}
+    <div class="section-heading">Payment Transactions</div>
+    <table class="items-table">
+        <thead>
+            <tr>
+                <th>Date</th>
+                <th>Channel</th>
+                <th>Reference / M-Pesa Code</th>
+                <th class="text-right">Amount Paid (KES)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for pay in payments %}
+            <tr>
+                <td>{{ pay.completed_at|default:pay.created_at|date:"d M Y, H:i" }}</td>
+                <td>{{ pay.get_method_display|default:pay.method }}</td>
+                <td>{{ pay.mpesa_receipt_number|default:pay.reference_code|default:"-" }}</td>
+                <td class="text-right">{{ pay.amount }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <div class="footer">
+        Thank you for choosing {{ hospital.name }}. This is a computer-generated official receipt.
+    </div>
+</body>
+</html>

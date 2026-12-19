@@ -1,11 +1,11 @@
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.views import View
-
+from django.contrib import messages
 from accounts.permissions import HospitalRoleRequiredMixin
 from billing.models import Invoice
 from clinical.models import Visit
 from audits.services import log_patient_access
-#from .services import render_pdf_response
+from .services import render_pdf_response
 
 class DownloadInvoiceReceiptPDFView(HospitalRoleRequiredMixin ,View):
     """Allows Cashiers, Receptionists, and Hospital Admins to print/download official receipts."""
@@ -24,7 +24,8 @@ class DownloadInvoiceReceiptPDFView(HospitalRoleRequiredMixin ,View):
 
         context = {
             'hospital': invoice.hospital,
-            'patient': patient,
+            'patient': invoice.visit.patient,
+            'visit': invoice.visit,
             'invoice': invoice,
             'items': invoice.items.all().order_by('-created_at'),
             'payments': invoice.payments.filter(status='COMPLETED').order_by('-completed_at'),
@@ -61,3 +62,4 @@ class DowloadDischargeSummaryPDFView(HospitalRoleRequiredMixin, View):
             context=context,
             filename=f"Discharge_{visit.patient.patient_number}.pdf"
         )
+
