@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.views import LoginView, LogoutView
-from django.db.models import Sum, Count
+from django.db.models import Sum, Count, F
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.contrib import messages
@@ -221,8 +221,6 @@ class ToggleStaffActiveStatusView(HospitalRoleRequiredMixin, View):
         messages.success(request, f"Staff account {staff_member.username} has been {state}.")
         return redirect('register_hospital_staff')
 
-            
-
 class CreateHospitalStaffView(HospitalRoleRequiredMixin, View):
     """Allows a Hospital Admin to create staff accounts strictly for their hospital."""
     allowed_roles = ['HOSPITAL_ADMIN']
@@ -404,4 +402,49 @@ class HospitalServiceDeleteView(HospitalRoleRequiredMixin, View):
         service.delete()
 
         messages.success(request, f"Deleted '{service_name}' from your service catalog.")
+        return redirect('hospital_services_list')
+
+class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
+    """Allows Hospital Admin to add a new Consultation, Lab, Procedure or Pharmacy item."""
+    allowed_roles = ['HOSPITAL_ADMIN']
+    
+    def post(self, request):
+        category = request.POST.get('category', 'CONSULTATION').strip()
+        name = request.POST.get('name', '').strip()
+        price = Decimal(str(request.POST.get('price') or '0'))
+        stock_qty = int(request.POST.get('stock_quantity') or 0) if category == 'PHARMACY' else 0
+
+        ServiceCatalog.objects.create(
+            hospital=request.user.hospital,
+            category=category,
+            name=name,
+            price=price,
+            stock_quantity=stock_qty,
+            is_active=True,
+        )
+        messages.success(request, f"Added: '{name}' to your servive catalog.")
+        return redirect('hospital_admin_dashboard')
+
+class RestockPharmacyItemView(HospitalRoleRequiredMixin, View):
+    """Allows Hospital Admin to replenish depleted pharmacy stock."""
+    allowed_roles = ['HOSPITAL_ADMIN']
+
+    def post(self, request, service_id):
+        service = get_object_or_404(
+            ServiceCatalog, id=service_id, hospital=request.user.hospital, category='PHARMACY'
+        )
+        try:
+            added_qty = int(request.POST.get('added_quantity', 0))
+            if added_qty <= 0:
+                raise ValueError
+        except ValueError:
+            messages.error(request, "Enter a valid quantity greater than 0 to restock.")
+            return redirect('hospital_services_list')
+
+        ServiceCatalog.objects.filter(id=service.id).update(
+            stock_quantity=F('stock_quantity') + added_qty,
+            is_active=True,
+        )
+        service.refresh_from_db()
+        messages.success(request, f"Restocked '{service.name}' (+{added_qty} units). Current stock: {service.stock_quantity}")
         return redirect('hospital_services_list')

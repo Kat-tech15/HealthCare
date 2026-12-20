@@ -12,6 +12,7 @@ urlpatterns = [
     path('hospita/-admin/services/', views.HospitalServiceListView.as_view(), name='hospital_services_list'),
     path('hospital-admin/services/<int:service_id>/edit/', views.HospitalServiceUpdateView.as_view(), name='hospital_service_edit'),
     path('hospital-admin/services/<int:service_id>/delete/', views.HospitalServiceDeleteView.as_view(), name='hospital_service_delete'),
+    path('hospital-admin/services/<int:service_id>/restock/', views.RestockPharmacyItemView.as_view(), name='hospital_service_restock'),
     path('hospital-admin/staff/<int:staff_id>/toggle/', views.ToggleStaffActiveStatusView.as_view(), name='toggle_staff_status'),
     path('patient/login/', views.PatientRequestOTPView.as_view(), name='patient_login'),
     path('patient/verify-otp/', views.PatientVerifyOTPView.as_view(), name='patient_verify_otp'),

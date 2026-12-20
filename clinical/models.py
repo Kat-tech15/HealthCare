@@ -82,9 +82,11 @@ class Prescription(models.Model):
     visit = models.ForeignKey(Visit, on_delete=models.CASCADE, related_name='prescriptions')
     hospital = models.ForeignKey(Hospital, on_delete=models.CASCADE)
     prescribed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name='prescribed_meds')
+    catalog_item = models.ForeignKey('billing.ServiceCatalog', on_delete=models.SET_NULL, null=True, blank=True, related_name='prescriptions')
     medication_name = models.CharField(max_length=255)
     dosage_instructions = models.CharField(max_length=255) # e.g., "1 tab twice daily for 5 days"
     quantity = models.PositiveBigIntegerField(default=1)
+    is_external_purchase = models.BooleanField(default=False, help_text='True when the drug is out of stock and prescribed for outside pharmacy purchase')
     is_dispensed = models.BooleanField(default=False)
     dispensed_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='dispensed_meds')
     created_at = models.DateTimeField(auto_now_add=True)

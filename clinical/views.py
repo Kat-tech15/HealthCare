@@ -276,13 +276,18 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
 
         lab_services = ServiceCatalog.objects.filter(
             hospital=request.user.hospital, category='LAB', is_active=True
-        )
+        ).order_by('name')
+
+        pharmacy_items = ServiceCatalog.objects.filter(
+            hospital=request.user.hospital, category='PHARMACY', is_active=True
+        ).order_by('name')
 
         return render(request, 'clinical/doctor_consult.html', {
             'visit': visit,
             'local_history': local_history,
             'shared_external_history': shared_external_history,
             'lab_services': lab_services,
+            'pharmacy_items': pharmacy_items,
         })
 
     @transaction.atomic
@@ -291,34 +296,17 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
         action = request.POST.get('action')
 
         lab_service_ids = request.POST.getlist('lab_service_ids')
-        med_names = request.POST.getlist('medication_name[]')
-        dosages = request.POST.getlist('dosage_instructions[]')
-        quantities = request.POST.getlist('quantity[]')
 
-        valid_meds = [
-            (
-                name.strip(),
-                (dosages[i] if i < len(dosages) else '').strip(),
-                int((quantities[i] if i < len(quantities) else '') or 1),
-            )
-            for i, name in enumerate(med_names)
-            if name.strip()
-        ]
-
-        # 1. Server-side validation matching the active routing mode
+        # 1. Server-side validation for Lab routing
         if action == 'SEND_TO_LAB' and not lab_service_ids:
             messages.error(request, "Please select at least one lab test before sending the patient to the Lab.")
-            return redirect('doctor_consult', visit_id=visit.id)
-
-        if action == 'SEND_TO_PHARMACY' and not valid_meds and not visit.prescriptions.filter(is_dispensed=False).exists():
-            messages.error(request, "Please enter at least one medication before sending the patient to Pharmacy.")
             return redirect('doctor_consult', visit_id=visit.id)
 
         visit.assigned_doctor = request.user
         visit.doctor_notes = request.POST.get('doctor_notes', '')
         visit.final_diagnosis = request.POST.get('final_diagnosis', '')
 
-        # 2. Create multiple Lab Orders (only when sending to Lab — no specific tech assigned)
+        # 2. Create multiple Lab Orders (only when sending to Lab)
         if action == 'SEND_TO_LAB':
             selected_services = ServiceCatalog.objects.filter(
                 id__in=lab_service_ids,
@@ -339,29 +327,68 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
                     description=f"Lab: {service.name}",
                     amount=service.price,
                 )
+            visit.status = 'LAB'
 
         # 3. Create Prescription(s) ONLY when sending to Pharmacy
-        if action == 'SEND_TO_PHARMACY':
-            for med_name, dosage, qty in valid_meds:
+        elif action == 'SEND_TO_PHARMACY':
+            med_ids = request.POST.getlist('pharmacy_service_id[]')
+            custom_names = request.POST.getlist('custom_medication_name[]')
+            dosages = request.POST.getlist('dosage_instructions[]')
+            quantities = request.POST.getlist('quantity[]')
+            external_flags = request.POST.getlist('is_external[]')
+
+            created_any = False
+            has_inhouse_rx = False
+
+            for i in range(max(len(med_ids), len(custom_names))):
+                svc_id = (med_ids[i] if i < len(med_ids) else '').strip()
+                custom_name = (custom_names[i] if i < len(custom_names) else '').strip()
+                dosage = (dosages[i] if i < len(dosages) else '').strip()
+                qty = int((quantities[i] if i < len(quantities) else '') or 1)
+                is_ext = (external_flags[i] if i < len(external_flags) else '0') == '1'
+
+                if not svc_id and not custom_name:
+                    continue
+
+                catalog_item = None
+                med_label = custom_name
+
+                if svc_id:
+                    catalog_item = get_object_or_404(
+                        ServiceCatalog, id=svc_id, hospital=request.user.hospital, category='PHARMACY'
+                    )
+                    med_label = catalog_item.name
+                    if catalog_item.stock_quantity <= 0:
+                        is_ext = True  # Automatically flag out-of-stock drugs as external purchase
+
                 Prescription.objects.create(
                     visit=visit,
                     hospital=request.user.hospital,
                     prescribed_by=request.user,
-                    medication_name=med_name,
+                    catalog_item=catalog_item,
+                    medication_name=med_label,
                     dosage_instructions=dosage,
                     quantity=qty,
+                    is_external_purchase=is_ext,
                 )
+                created_any = True
+                if not is_ext:
+                    has_inhouse_rx = True
 
-        # 4. Route patient to the chosen department
-        status_map = {
-            'SEND_TO_LAB': 'LAB',
-            'SEND_TO_PHARMACY': 'PHARMACY',
-            'ADMITTED': 'ADMITTED',
-            'COMPLETE': 'CHECKOUT',
-        }
-        visit.status = status_map.get(action, 'CHECKOUT')
+            if not created_any and not visit.prescriptions.filter(is_dispensed=False, is_external_purchase=False).exists():
+                messages.error(request, "Select at least one medication or enter an external prescription.")
+                return redirect('doctor_consult', visit_id=visit.id)
+
+            # Route to Pharmacy only if there are in-house drugs to dispense; otherwise go straight to Checkout
+            visit.status = 'PHARMACY' if has_inhouse_rx else 'CHECKOUT'
+
+        # 4. Direct Admission or Checkout
+        elif action == 'ADMITTED':
+            visit.status = 'ADMITTED'
+        else:
+            visit.status = 'CHECKOUT'
+
         visit.save()
-
         messages.success(request, f"Visit updated and routed to {visit.get_status_display()}.")
         return redirect('doctor_queue')
 
@@ -457,11 +484,15 @@ class LabBatchUpdateView(HospitalRoleRequiredMixin, View):
 
 
 class PharmacyQueueView(HospitalRoleRequiredMixin, View):
-    """Pharmacist dispenses prescribed drugs, adds drug cost to Invoice, and routes to checkout."""
+    """Pharmacist dispenses prescribed drugs, deducts stock, adds cost to Invoice, and routes to Doctor or Checkout."""
     allowed_roles = ['PHARMACIST', 'DOCTOR', 'HOSPITAL_ADMIN']
 
     def get(self, request):
-        pending_rx_qs = Prescription.objects.filter(is_dispensed=False).order_by('created_at')
+        pending_rx_qs = (
+            Prescription.objects.filter(is_dispensed=False, is_external_purchase=False)
+            .select_related('catalog_item')
+            .order_by('created_at')
+        )
         queue = (
             Visit.objects.filter(hospital=request.user.hospital, status='PHARMACY')
             .select_related('patient', 'invoice', 'assigned_doctor')
@@ -473,24 +504,41 @@ class PharmacyQueueView(HospitalRoleRequiredMixin, View):
     @transaction.atomic
     def post(self, request, visit_id):
         visit = get_object_or_404(Visit, id=visit_id, hospital=request.user.hospital)
-        pending_rx_qs = visit.prescriptions.filter(is_dispensed=False)
+        pending_rx_qs = visit.prescriptions.filter(
+            is_dispensed=False, is_external_purchase=False
+        ).select_related('catalog_item')
 
         if not pending_rx_qs.exists():
-            messages.info(request, "No undispensed prescriptions found for this visit.")
+            messages.info(request, "No undispensed in-house prescriptions found for this visit.")
             return redirect('pharmacy_queue')
-        
+
+        # 1. Verify & deduct stock atomically when dispensing
+        for rx in pending_rx_qs:
+            if rx.catalog_item:
+                if rx.catalog_item.stock_quantity < rx.quantity:
+                    messages.error(
+                        request,
+                        f"Insufficient stock for {rx.medication_name} "
+                        f"(Available: {rx.catalog_item.stock_quantity}, Needed: {rx.quantity})."
+                    )
+                    return redirect('pharmacy_queue')
+
+                ServiceCatalog.objects.filter(id=rx.catalog_item.id).update(
+                    stock_quantity=F('stock_quantity') - rx.quantity
+                )
+
         med_cost = Decimal(str(request.POST.get('medication_total_cost') or '0'))
         next_step = request.POST.get('next_step', 'CHECKOUT')
 
-        # Build itemized description of the newly dispensed medication for the invoice
-        med_summary = ", ".join(f"{rx.medication_name} (rx{rx.quantity})" for rx in pending_rx_qs)
+        # 2. Build itemized description of newly dispensed medication for the invoice
+        med_summary = ", ".join(f"{rx.medication_name} (x{rx.quantity})" for rx in pending_rx_qs)
 
         pending_rx_qs.update(
             is_dispensed=True,
-            dispensed_by=request.user 
+            dispensed_by=request.user,
         )
 
-        # Append this dispensing round to the same master Invoice (never overwrited earlier charges)
+        # 3. Append this dispensing round to the same master Invoice
         if med_cost > 0:
             BillItem.objects.create(
                 invoice=visit.invoice,
@@ -498,12 +546,13 @@ class PharmacyQueueView(HospitalRoleRequiredMixin, View):
                 description=f"Pharmacy: {med_summary}",
                 amount=med_cost,
             )
+
         if next_step == 'RETURN_TO_DOCTOR':
             visit.status = 'DOCTOR'
             msg = f"Dispensed medication for {visit.patient.full_name} and returned patient to Doctor."
         else:
             visit.status = 'CHECKOUT'
-            msg = f"Dispensed medication for {visit.patient.full_name} and forwarded to checkout."
+            msg = f"Dispensed medication for {visit.patient.full_name} and forwarded to Checkout."
 
         visit.save(update_fields=['status', 'updated_at'])
         messages.success(request, msg)

@@ -203,7 +203,14 @@
         <tbody>
             {% for rx in prescriptions %}
             <tr>
-                <td><strong>{{ rx.medication_name }}</strong></td>
+                <td>
+                    <strong>{{ rx.medication_name }}</strong>
+                    {% if rx.is_external_purchase %}
+                        <br><span style="color: #b45309; font-size: 9px; font-weight: bold;">
+                            [OUTSIDE PHARMACY PURCHASE - NOT DISPENSED IN-HOUSE]
+                        </span>
+                    {% endif %}
+                </td>
                 <td>{{ rx.dosage_instructions|default:"As directed" }}</td>
                 <td>{{ rx.quantity }}</td>
             </tr>
