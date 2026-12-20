@@ -14,6 +14,7 @@ from payments.models import Payment
 from billing.models import ServiceCatalog
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from decimal import Decimal, InvalidOperation
 
 def get_role_redirect_url(user: User) -> str:
     """Routes each authenticated staff memeber straight to their department queue."""
@@ -359,3 +360,48 @@ class HospitalServiceListView(HospitalRoleRequiredMixin, View):
             'selected_category': category,
             'query': query,
         })
+
+class HospitalServiceUpdateView(HospitalRoleRequiredMixin, View):
+    """Allows Hospital Admin to edit a service's name, category, price or active status."""
+    allowed_roles = ['HOSPITAL_ADMIN']
+
+    def post(self, request, service_id):
+        service = get_object_or_404(ServiceCatalog, id=service_id, hospital=request.user.hospital)
+        
+        name =  request.POST.get('name', '').strip()
+        category = request.POST.get('category', service.category).strip()
+        raw_price = request.POST.get('price', '').strip()
+        is_active = request.POST.get('is_active') == 'on'
+
+        if not name:
+            messages.error(request, "Service name cannot be empty.")
+            return redirect('hospital_services_list')
+
+        try:
+            price = Decimal(raw_price)
+            if price < 0:
+                raise InvalidOperation
+        except(InvalidOperation, ValueError):
+            messages.error(request, "Please enter a valid positive price in KES.")
+            return redirect('hospital_services_list')
+
+        service.name = name
+        service.category =category
+        service.price = price
+        service.is_active = is_active
+        service.save()
+
+        messages.success(request, f"Updated '{service.name}' (KEs {service.price}).")
+        return redirect('hospital_services_list')
+
+class HospitalServiceDeleteView(HospitalRoleRequiredMixin, View):
+    """Allows Hospital Admin to delete a service from their facility's catalog."""
+    allowed_roles = ['HOSPITAL_ADMIN']
+
+    def post(self, request, service_id):
+        service = get_object_or_404(ServiceCatalog, id=service_id, hospital=request.user.hospital)
+        service_name = service.name
+        service.delete()
+
+        messages.success(request, f"Deleted '{service_name}' from your service catalog.")
+        return redirect('hospital_services_list')
