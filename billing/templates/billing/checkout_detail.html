@@ -113,7 +113,7 @@
                 <span class="badge bg-success-subtle text-success-emphasis">Instant</span>
             </div>
 
-            <form action="{% url 'trigger_consultation_payment' invoice.id%}" method="post">
+            <form action="{% url 'trigger_stk_push' invoice.id%}" method="post">
                 {% csrf_token %}
                 <div class="mb-3">
                     <label class="form-label small fw-medium">Patient M-Pesa Phone Number</label>
