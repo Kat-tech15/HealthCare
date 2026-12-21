@@ -449,7 +449,7 @@ class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
 class HospitalPharmacyStockView(HospitalRoleRequiredMixin, View):
     """Dedicate Pharmacy Inventory & Stock Management page for Hospital Admin."""
     allowed_roles = ['HOSPITAL_ADMIN', 'PHARMACIST']
-    
+
     template_name = 'accounts/hospital_stock.html'
 
     def get(self, request):
@@ -504,4 +504,4 @@ class RestockPharmacyItemView(HospitalRoleRequiredMixin, View):
         )
         service.refresh_from_db()
         messages.success(request, f"Restocked '{service.name}' (+{added_qty} units). Current stock: {service.stock_quantity}")
-        return redirect('hospital_services_list')
+        return redirect('hospital_pharmacy_stock')
