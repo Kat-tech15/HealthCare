@@ -8,6 +8,7 @@ urlpatterns = [
     path('staff/login/', views.StaffLoginView.as_view(), name='staff_login'),
     path('staff/logout/', views.StaffLogoutView.as_view(next_page='staff_login'), name='staff_logout'),
     path('hospital-admin/staff/', views.HospitalAdminRegisterStaffView.as_view(), name='register_hospital_staff'),
+    path('hospital-admin/staff/all', views.HospitalStaffListView.as_view(), name='hospital_staff_list'),
     path('hospital-admin/dashboard/', views.HospitalAdminDashboardView.as_view(), name='hospital_admin_dashboard'),
     path('hospital-admin/services/', views.HospitalServiceListView.as_view(), name='hospital_services_list'),
     path('hospital-admin/services/<int:service_id>/edit/', views.HospitalServiceUpdateView.as_view(), name='hospital_service_edit'),

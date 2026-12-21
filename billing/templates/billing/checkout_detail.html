@@ -176,7 +176,7 @@
             <p class="text-muted small mb-4">
                 All Charges (KES {{ invoice.total_charges }}) have been cleared. Visit status is now <strong>{{ visit.gwt_status_display }}</strong>.
             </p>
-            <a href="{% url 'download_receipt_pdf' invoice.id% }" target="_blank" class="btn btb-teal w-100 py-2">
+            <a href="{% url 'download_receipt_pdf' invoice.id %}" target="_blank" class="btn btb-teal w-100 py-2">
                 <i class="bi bi-printer me-1"></i>Print Official Receipt
             </a>
         </div>  

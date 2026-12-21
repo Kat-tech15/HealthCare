@@ -10,7 +10,7 @@
 
     <div class="d-flex gap-2">
         <a href="{% url 'register_hospital_staff' %}" class="btn btn-teal btn-sm px-3">
-            <i class="bi bi-people-fill me-1"></i>Manage Staff ({{ staff_members.count }})
+            <i class="bi bi-people-fill me-1"></i>Manage Staff ({{ total_staff_count }})
         </a>
         <a href="{% url 'hospital_audit_logs' %}" class="btn btn-outline-secondary btn-sm px-3">
             <i class="bi bi-shield-lock me-1"></i>Security Audit Logs
@@ -148,7 +148,8 @@
                     <input type="number" min="0" name="stock_quantity" id="quickAddStockInput" class="form-control form-control-sm" placeholder="stock Qty">
                 </div>
                 <div class="col-md-2" id="quickAddSubmitCol">
-                    <button type="submit" class="btn btn-teal btn-sm w-100">Add</button>
+                    <button type="submit" class="btn btn-teal btn-sm w-100">
+                        <i class="bi bi-plus-circle me-1"></i>Add</button>
                 </div>
             </form>
 
@@ -181,7 +182,7 @@
             <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top small text-muted">
                 <span>Showing {{ services|length }} of {{ total_services_count }} services</span>
                 <a href="{% url 'hospital_services_list' %}" class="btn btn-teal btn-sm px-3 fw-semibold">
-                    View All Services ({{ total_services_count }}) &rarr;
+                    <i class="bi bi-grid me-1"></i>View All Services ({{ total_services_count }}) &rarr;
                 </a>
             </div>
             {% endif %}

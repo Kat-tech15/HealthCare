@@ -159,10 +159,11 @@ class HospitalAdminRegisterStaffView(HospitalRoleRequiredMixin, View):
     ]
 
     def get(self, request):
-        staff_list = User.objects.filter(hospital=request.user.hospital).order_by('role', 'username')
+        all_staff = User.objects.filter(hospital=request.user.hospital).order_by('role', 'username')
         return render(request, self.template_name, {
             'role_choices': self.ALLOWED_STAFF_ROLES,
-            'staff_list': staff_list,
+            'staff_list': all_staff[:8],
+            'total_staff_count': all_staff.count(),
         })
 
     def post(self, request):
@@ -329,13 +330,56 @@ class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):
             'active_queue_count': today_visits.exclude(status='COMPLETED').count(),
             'today_revenue': today_payments.aggregate(total=Sum('amount'))['total'] or 0,
             'revenue_by_method': revenue_by_method,
-            'staff_members': User.objects.filter(hospital=hospital).order_by('role', 'username'),
+            'total_staff_count': User.objects.filter(hospital=hospital).count(),
             'services': all_services[:5],
             'total_services_count': all_services.count(),
             'total_stock_count': pharmacy_stock.count(),
             'low_stock_count': low_stock_count,
         }
         return render(request, 'accounts/hospital_admin_dashboard.html', context)
+
+class HospitalStaffListView(HospitalRoleRequiredMixin, View):
+    """Full paginated & filterabel Hospital Staff Directory for Hospital Admin."""
+    allowed_roles = ['HOSPITAL_ADMIN']
+    template_name = 'accounts/hospital_staff_list.html'
+
+    def get(self, request):
+        hospital = request.user.hospital
+        query = request.GET.get('q', '').strip()
+        role_filter = request.GET.get('role', '').strip()
+        status_filter = request.GET.get('status', '').strip()
+
+        staff_qs = User.objects.filter(hospital=hospital).order_by('role', 'username')
+
+        if query:
+            staff_qs = staff_qs.filter(
+                Q(username__icontains=query) |
+                Q(first_name__icontains=query) |
+                Q(last_name__icontains=query) |
+                Q(phone__icontains=query)|
+                Q(email__icontains=query)
+            )
+        
+        if role_filter:
+            staff_qs = staff_qs.filter(role=role_filter)
+
+        if status_filter == 'active':
+            staff_qs = staff_qs.filter(is_active=True)
+        elif status_filter == 'suspended':
+            staff_qs = staff_qs.filter(is_active=False)
+
+        paginator = Paginator(staff_qs, 15)
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        return render(request, self.template_name, {
+            'hospital': hospital,
+            'page_obj': page_obj,
+            'total_count': paginator.count,
+            'role_choices': HospitalAdminRegisterStaffView.ALLOWED_STAFF_ROLES,
+            'query': query,
+            'role_filter': role_filter,
+            'status_filter': status_filter,
+        })
 
 class HospitalServiceListView(HospitalRoleRequiredMixin, View):
     """Display the full Hospital Service Catalog with category and serching filtering."""
@@ -448,7 +492,7 @@ class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
 
 class HospitalPharmacyStockView(HospitalRoleRequiredMixin, View):
     """Dedicate Pharmacy Inventory & Stock Management page for Hospital Admin."""
-    allowed_roles = ['HOSPITAL_ADMIN', 'PHARMACIST']
+    allowed_roles = ['HOSPITAL_ADMIN', 'DOCTOR', 'PHARMACIST']
 
     template_name = 'accounts/hospital_stock.html'
 
@@ -484,7 +528,7 @@ class HospitalPharmacyStockView(HospitalRoleRequiredMixin, View):
 
 class RestockPharmacyItemView(HospitalRoleRequiredMixin, View):
     """Allows Hospital Admin to replenish depleted pharmacy stock."""
-    allowed_roles = ['HOSPITAL_ADMIN']
+    allowed_roles = ['HOSPITAL_ADMIN', 'PHARMACICT']
 
     def post(self, request, service_id):
         service = get_object_or_404(

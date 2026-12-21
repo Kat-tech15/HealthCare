@@ -1,4 +1,4 @@
-{%extends 'base.html' %}
+{% extends 'base.html' %}
 {% block title %}Manage Staff | {{ request.user.hospital.name }}{% endblock %}
 
 {% block content %}
@@ -14,10 +14,10 @@
 </div>
 
 <div class="row g-4">
-    <!--- Left column: Register New Staff Form-->
+    <!-- Left Column: Register New Staff Form -->
     <div class="col-lg-4">
-        <div class="card-hsm p-4">
-            <h5 class="fw-boldmb-3"><i class="bi bi-person-plus text-teal me-2">Register New Staff</i></h5>
+        <div class="card-hms p-4">
+            <h5 class="fw-bold mb-3"><i class="bi bi-person-plus text-teal me-2"></i>Register New Staff</h5>
             <form action="{% url 'register_hospital_staff' %}" method="post">
                 {% csrf_token %}
                 <div class="row g-2 mb-3">
@@ -35,14 +35,14 @@
                     <label class="form-label small fw-medium">Department Role</label>
                     <select name="role" class="form-select" required>
                         {% for value, label in role_choices %}
-                            <option value="{{ value}}">{{ label }}</option>
+                            <option value="{{ value }}">{{ label }}</option>
                         {% endfor %}
                     </select>
                 </div>
 
                 <div class="mb-3">
                     <label class="form-label small fw-medium">Username</label>
-                    <input type="text" name="username" class="form-control" placeholder="e.g nurse.grace" required>
+                    <input type="text" name="username" class="form-control" placeholder="e.g. nurse.grace" required>
                 </div>
 
                 <div class="mb-3">
@@ -55,15 +55,16 @@
                     <input type="password" name="password" class="form-control" minlength="8" placeholder="********" required>
                 </div>
 
-                <button type="submit" class="btn btn-teal w-100">Create Staff Account</button>
+                <button type="submit" class="btn btn-teal w-100">
+                    <i class="bi bi-person-plus-fill me-1"></i>Create Staff Account</button>
             </form>
         </div>
     </div>
 
-    <!-- Right Column: Active staff directory -->
-     <div class="col-lg-8">
+    <!-- Right Column: Active Staff Directory (Top 6 Preview + View All Link) -->
+    <div class="col-lg-8">
         <div class="card-hms p-4">
-            <h5 class="fw-bold mb-3">Current Hospital Staff ({{ staff_list.count }})</h5>
+            <h5 class="fw-bold mb-3">Current Hospital Staff ({{ total_staff_count }})</h5>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
                     <thead>
@@ -89,11 +90,11 @@
                                     {% endif %}
                                 </td>
                                 <td class="text-end">
-                                    {% if member != requeest.user %}
+                                    {% if member != request.user %}
                                         <form action="{% url 'toggle_staff_status' member.id %}" class="d-inline" method="post">
                                             {% csrf_token %}
-                                            <button type="submit" class="btn btn-sm {% if member.is_active%}btn-outline-danger{% else %}btn-outline-success{% endif %}">
-                                                {% if member.is_active %}Suspend{% else %}Active{% endif %}
+                                            <button type="submit" class="btn btn-sm {% if member.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                                                {% if member.is_active %}Suspend{% else %}Activate{% endif %}
                                             </button>
                                         </form>
                                     {% else %}
@@ -101,11 +102,20 @@
                                     {% endif %}
                                 </td>
                             </tr>
-                        {% endfor %}    
+                        {% endfor %}
                     </tbody>
                 </table>
             </div>
+
+            {% if total_staff_count > 8 %}
+            <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top small text-muted">
+                <span>Showing {{ staff_list|length }} of {{ total_staff_count }} staff members</span>
+                <a href="{% url 'hospital_staff_list' %}" class="btn btn-teal btn-sm px-3 fw-semibold">
+                    <i class="bi bi-people-fill me-1"></i>View All Staff ({{ total_staff_count }}) &rarr;
+                </a>
+            </div>
+            {% endif %}
         </div>
-     </div>
+    </div>
 </div>
 {% endblock %}

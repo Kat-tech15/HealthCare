@@ -1,0 +1,135 @@
+{% extends 'base.html' %}
+{% block title %}All Hospital Staff | {{ hospital.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        <a href="{% url 'hospital_admin_dashboard' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+            <i class="bi bi-arrow-left me-1"></i>Back to Overview
+        </a>
+        <h3 class="fw-bold mb-0 mt-2">{{ hospital.name }} — Full Staff Directory</h3>
+        <p class="text-muted small mb-0">Filter by department role or manage account access across your facility</p>
+    </div>
+
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-secondary-subtle text-body border px-3 py-2">{{ total_count }} Staff</span>
+        <a href="{% url 'register_hospital_staff' %}" class="btn btn-teal btn-sm px-3">
+            <i class="bi bi-person-plus-fill me-1"></i>Add New Staff
+        </a>
+    </div>
+</div>
+
+<!-- Search, Role & Status Filter Bar -->
+<div class="card-hms p-3 mb-4">
+    <form method="get" action="{% url 'hospital_staff_list' %}" class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search name, username, or phone...">
+        </div>
+        <div class="col-md-3">
+            <select name="role" class="form-select form-select-sm">
+                <option value="">All Roles</option>
+                {% for code, label in role_choices %}
+                    <option value="{{ code }}" {% if role_filter == code %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-2">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Statuses</option>
+                <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+                <option value="suspended" {% if status_filter == 'suspended' %}selected{% endif %}>Suspended</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-teal btn-sm w-100">
+                <i class="bi bi-funnel me-1"></i>Filter</button>
+            {% if query or role_filter or status_filter %}
+                <a href="{% url 'hospital_staff_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Paginated Staff Table -->
+<div class="card-hms p-4">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Staff Member</th>
+                    <th>Role</th>
+                    <th>Phone</th>
+                    <th>Status</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for member in page_obj %}
+                <tr>
+                    <td class="text-muted small">{{ forloop.counter0|add:page_obj.start_index }}</td>
+                    <td>
+                        <div class="fw-semibold">{{ member.get_full_name|default:member.username }}</div>
+                        <div class="small text-muted">@{{ member.username }}</div>
+                    </td>
+                    <td><span class="badge bg-secondary-subtle text-body border">{{ member.get_role_display }}</span></td>
+                    <td class="small">{{ member.phone|default:"-" }}</td>
+                    <td>
+                        {% if member.is_active %}
+                            <span class="badge bg-success-subtle text-success-emphasis">Active</span>
+                        {% else %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis">Suspended</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if member != request.user %}
+                            <form method="post" action="{% url 'toggle_staff_status' member.id %}" class="d-inline">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm {% if member.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">
+                                    {% if member.is_active %}Suspend{% else %}Activate{% endif %}
+                                </button>
+                            </form>
+                        {% else %}
+                            <span class="small text-muted">Current Admin</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="6" class="text-center text-muted py-4">No staff members match your filter.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+        <span class="small text-muted">
+            Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+        </span>
+        <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        &laquo; Previous
+                    </a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">&laquo; Previous</span></li>
+            {% endif %}
+
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query }}{% endif %}{% if role_filter %}&role={{ role_filter }}{% endif %}{% if status_filter %}&status={{ status_filter }}{% endif %}">
+                        Next &raquo;
+                    </a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">Next &raquo;</span></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
-        <a href="{% url 'hospital_admin_dashboard' %}" class="btn btn-outline-secondary btn-sm px-3">
+        <a href="{% url 'hospital_admin_dashboard' %}" class="btn btn-outline-secondary rounded-pill btn-sm px-3">
             <i class="bi bi-arrow-left me-1"></i>Back to Overview
         </a>
         <h3 class="fw-bold mb-0 mt-1">{{ hospital.name }} — Full Service Catalog</h3>
@@ -28,7 +28,9 @@
             </select>
         </div>
         <div class="col-md-3 d-flex gap-2">
-            <button type="submit" class="btn btn-teal btn-sm w-100">Filter</button>
+            <button type="submit" class="btn btn-teal btn-sm w-100">
+                <i class="bi bi-sliders me-1"></i>Filter
+            </button>
             {% if query or selected_category %}
                 <a href="{% url 'hospital_services_list' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
             {% endif %}
@@ -139,44 +141,13 @@
     {% endif %}
 </div>
 
-<!-- Restock Pharmacy Item Modal -->
-<div class="modal fade" id="restockServiceModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content card-hms border-0 shadow">
-            <div class="modal-header border-bottom" style="border-color: var(--hms-border) !important;">
-                <h5 class="modal-title fw-bold text-success">
-                    <i class="bi bi-box-seam me-2"></i>Restock Medication
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form method="post" id="restockServiceForm">
-                {% csrf_token %}
-                <div class="modal-body">
-                    <p class="mb-2">
-                        Medication: <strong id="restockServiceName"></strong><br>
-                        <span class="small text-muted">Current Available Stock: <strong id="restockCurrentStock">0</strong> units</span>
-                    </p>
-                    <div>
-                        <label class="form-label small fw-semibold">Quantity to Add</label>
-                        <input type="number" name="added_quantity" min="1" class="form-control form-control-sm" placeholder="e.g. 50" required>
-                    </div>
-                </div>
-                <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-success btn-sm px-3">Add Stock</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <!-- Edit Service / Medication Modal -->
 <div class="modal fade" id="editServiceModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content card-hms border-0 shadow">
             <div class="modal-header border-bottom" style="border-color: var(--hms-border) !important;">
                 <h5 class="modal-title fw-bold">
-                    <i class="bi bi-pencil-square text-teal me-2"></i>Edit Service / Medication
+                    <i class="bi bi-pencil-square text-teal me-2"></i>Edit Service
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -189,11 +160,10 @@
                             <option value="CONSULTATION">Consultation</option>
                             <option value="LAB">Laboratory Test</option>
                             <option value="PROCEDURE">Medical Procedure</option>
-                            <option value="PHARMACY">Pharmacy Item</option>
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label small fw-semibold">Service / Drug Name</label>
+                        <label class="form-label small fw-semibold">Service Name</label>
                         <input type="text" name="name" id="editServiceName" class="form-control form-control-sm" required>
                     </div>
                     <div class="mb-3">
@@ -208,8 +178,10 @@
                     </div>
                 </div>
                 <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-teal btn-sm px-3">Save Changes</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm me-auto" data-bs-dismiss="modal">
+                        <i class="bi bi-x-circle me-1"></i>Cancel</button>
+                    <button type="submit" class="btn btn-teal btn-sm px-3">
+                        <i class="bi bi-floppy me-1"></i>Save Changes</button>
                 </div>
             </form>
         </div>
@@ -237,8 +209,10 @@
                     </p>
                 </div>
                 <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-danger btn-sm px-3">Delete Permanently</button>
+                    <button type="button" class="btn btn-outline-secondary btn-sm me-auto" data-bs-dismiss="modal">
+                        <i class="bi bi-x-circle me-1"></i>Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm px-3">
+                        <i class="bi bi-trash3-fill me-1"></i>Delete Permanently</button>
                 </div>
             </form>
         </div>
