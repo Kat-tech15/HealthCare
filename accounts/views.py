@@ -319,7 +319,10 @@ class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):
             .annotate(total=Sum('amount'))
             .order_by('-total')
         )
-        all_services = ServiceCatalog.objects.filter(hospital=hospital).order_by('category', 'name')
+        all_services = ServiceCatalog.objects.filter(hospital=hospital).exclude(category='PHARMACY').order_by('category', 'name')
+        pharmacy_stock = ServiceCatalog.objects.filter(hospital=hospital, category='PHARMACY')
+        low_stock_count = pharmacy_stock.filter(stock_quantity__lte=F('reorder_level')).count()
+
         context = {
             'hospital': hospital,
             'today_patient_count': today_visits.count(),
@@ -329,6 +332,8 @@ class HospitalAdminDashboardView(HospitalRoleRequiredMixin, View):
             'staff_members': User.objects.filter(hospital=hospital).order_by('role', 'username'),
             'services': all_services[:5],
             'total_services_count': all_services.count(),
+            'total_stock_count': pharmacy_stock.count(),
+            'low_stock_count': low_stock_count,
         }
         return render(request, 'accounts/hospital_admin_dashboard.html', context)
 
@@ -342,7 +347,7 @@ class HospitalServiceListView(HospitalRoleRequiredMixin, View):
         category = request.GET.get('category', '').strip()
         query = request.GET.get('q', '').strip()
 
-        services_qs = ServiceCatalog.objects.filter(hospital=hospital).order_by('category', 'name')
+        services_qs = ServiceCatalog.objects.filter(hospital=hospital).exclude(category='PHARMACY').order_by('category', 'name')
         if category:
             services_qs = services_qs.filter(category=category)
         if query:
@@ -365,7 +370,8 @@ class HospitalServiceUpdateView(HospitalRoleRequiredMixin, View):
 
     def post(self, request, service_id):
         service = get_object_or_404(ServiceCatalog, id=service_id, hospital=request.user.hospital)
-        
+        target_url = 'hospital_pharmacy_stock' if service.category == 'PHARMACY' else 'hospital_services_list'
+
         name =  request.POST.get('name', '').strip()
         category = request.POST.get('category', service.category).strip()
         raw_price = request.POST.get('price', '').strip()
@@ -373,7 +379,7 @@ class HospitalServiceUpdateView(HospitalRoleRequiredMixin, View):
 
         if not name:
             messages.error(request, "Service name cannot be empty.")
-            return redirect('hospital_services_list')
+            return redirect(target_url)
 
         try:
             price = Decimal(raw_price)
@@ -381,7 +387,7 @@ class HospitalServiceUpdateView(HospitalRoleRequiredMixin, View):
                 raise InvalidOperation
         except(InvalidOperation, ValueError):
             messages.error(request, "Please enter a valid positive price in KES.")
-            return redirect('hospital_services_list')
+            return redirect(target_url)
 
         service.name = name
         service.category =category
@@ -389,8 +395,10 @@ class HospitalServiceUpdateView(HospitalRoleRequiredMixin, View):
         service.is_active = is_active
         service.save()
 
+        # Re-evaluate destination in case the category itself was chaged
+        final_url = 'hospital_pharmacy_stock' if category == 'PHARMACY' else 'hospital_services_list'
         messages.success(request, f"Updated '{service.name}' (KEs {service.price}).")
-        return redirect('hospital_services_list')
+        return redirect(final_url)
 
 class HospitalServiceDeleteView(HospitalRoleRequiredMixin, View):
     """Allows Hospital Admin to delete a service from their facility's catalog."""
@@ -398,11 +406,12 @@ class HospitalServiceDeleteView(HospitalRoleRequiredMixin, View):
 
     def post(self, request, service_id):
         service = get_object_or_404(ServiceCatalog, id=service_id, hospital=request.user.hospital)
+        target_url = 'hospital_pharmacy_stock' if service.category == 'PHARMACY' else 'hospital_services_list'
         service_name = service.name
         service.delete()
 
         messages.success(request, f"Deleted '{service_name}' from your service catalog.")
-        return redirect('hospital_services_list')
+        return redirect(target_url)
 
 class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
     """Allows Hospital Admin to add a new Consultation, Lab, Procedure or Pharmacy item."""
@@ -412,7 +421,14 @@ class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
         category = request.POST.get('category', 'CONSULTATION').strip()
         name = request.POST.get('name', '').strip()
         price = Decimal(str(request.POST.get('price') or '0'))
-        stock_qty = int(request.POST.get('stock_quantity') or 0) if category == 'PHARMACY' else 0
+
+        raw_stock = (
+            request.POST.get('stock_quantity')
+            or request.POST.get('quantity')
+            or request.POST.get('added_quantity')
+            or '0'
+        )
+        stock_qty = int(raw_stock) if category == 'PHARMACY' else 0
 
         ServiceCatalog.objects.create(
             hospital=request.user.hospital,
@@ -422,8 +438,49 @@ class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
             stock_quantity=stock_qty,
             is_active=True,
         )
+
+        if category == 'PHARMACY':
+            messages.success(request, f"Added '{name}' ({stock_qty} units to Pharmacy stock.)")
+            return redirect('hospital_pharmacy_stock')
+
         messages.success(request, f"Added: '{name}' to your servive catalog.")
         return redirect('hospital_admin_dashboard')
+
+class HospitalPharmacyStockView(HospitalRoleRequiredMixin, View):
+    """Dedicate Pharmacy Inventory & Stock Management page for Hospital Admin."""
+    allowed_roles = ['HOSPITAL_ADMIN', 'PHARMACIST']
+    
+    template_name = 'accounts/hospital_stock.html'
+
+    def get(self, request):
+        hospital = request.user.hospital
+        query = request.GET.get('q', '').strip()
+        stock_status = request.GET.get('status', '').strip()
+
+        stock_qs = ServiceCatalog.objects.filter(
+            hospital=hospital, category='PHARMACY'
+        ).order_by('stock_quantity', 'name')
+
+        if query:
+            stock_qs = stock_qs.filter(name__icontains=query)
+
+        if stock_status == 'out':
+            stock_qs = stock_qs.filter(stock_quantity=0)
+        elif stock_status == 'low':
+            stock_qs = stock_qs.filter(stock_quantity__gt=0, stock_quantity__lte=F('reorder_level'))
+        elif stock_status == 'in':
+            stock_qs = stock_qs.filter(stock_quantity__gt=F('reorder_level'))
+
+        paginator = Paginator(stock_qs, 15)
+        page_obj = paginator.get_page(request.GET.get('page'))
+
+        return render(request, self.template_name, {
+            'hospital': hospital,
+            'page_obj': page_obj,
+            'total_count': paginator.count,
+            'query': query,
+            'stock_status': stock_status,
+        })
 
 class RestockPharmacyItemView(HospitalRoleRequiredMixin, View):
     """Allows Hospital Admin to replenish depleted pharmacy stock."""
@@ -439,7 +496,7 @@ class RestockPharmacyItemView(HospitalRoleRequiredMixin, View):
                 raise ValueError
         except ValueError:
             messages.error(request, "Enter a valid quantity greater than 0 to restock.")
-            return redirect('hospital_services_list')
+            return redirect('hospital_pharmacy_stock')
 
         ServiceCatalog.objects.filter(id=service.id).update(
             stock_quantity=F('stock_quantity') + added_qty,

@@ -90,21 +90,45 @@
                 <!-- Prescription Section (Supports Multiple Medications; Disabled when Send to Lab is chosen) -->
                 <fieldset id="pharmacySection" class="mb-4 d-none" disabled>
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h6 class="fw-bold mb-0"><i class="bi bi-capsule text-info me-2"></i>Add Prescription(s)</h6>
+                        <h6 class="fw-bold mb-0"><i class="bi bi-capsule text-info me-2"></i>Select Medication(s) &amp; Prescription</h6>
                         <button type="button" class="btn btn-outline-secondary btn-sm" id="addMedicationRowBtn">
-                            <i class="bi bi-plus-circle me-1"></i>Add Another Drug
+                            <i class="bi bi-plus-circle me-1"></i>Add Another Medication
                         </button>
                     </div>
+                    <p class="small text-muted mb-2">
+                        In-stock items route to Pharmacy &amp; billing. Out-of-stock items are flagged for outside purchase (not billed).
+                    </p>
+
                     <div id="medicationRowsContainer" class="d-flex flex-column gap-2">
-                        <div class="row g-2 medication-row">
-                            <div class="col-md-5">
-                                <input type="text" name="medication_name[]" class="form-control form-control-sm" placeholder="Medication (e.g. Amoxicillin 500mg)">
+                        <div class="border rounded-3 p-2 medication-row">
+                            <div class="row g-2 align-items-center">
+                                <div class="col-md-5">
+                                    <select name="pharmacy_service_id[]" class="form-select form-select-sm med-catalog-select">
+                                        <option value="" data-stock="in">-- Select Pharmacy Medication --</option>
+                                        {% for item in pharmacy_items %}
+                                            <option value="{{ item.id }}"
+                                                    data-stock="{% if item.stock_quantity > 0 %}in{% else %}out{% endif %}"
+                                                    data-qty="{{ item.stock_quantity }}">
+                                                {{ item.name }} - {% if item.stock_quantity > 0 %}In Stock ({{ item.stock_quantity }}){% else %}OUT OF STOCK (0){% endif %}
+                                            </option>
+                                        {% endfor %}
+                                        <option value="CUSTOM" data-stock="out">+ Other / Custom External Drug</option>
+                                    </select>
+                                    <input type="text"
+                                            name="custom_medication_name[]"
+                                            class="form-control form-control-sm mt-1 d-none custom-med-input"
+                                            placeholder="Type external drug name...">
+                                </div>
+                                <div class="col-md-5">
+                                    <input type="text" name="dosage_instructions[]" class="form-control form-control-sm" placeholder="Dosage (e.g. 1 tab 3x daily x5 days)" required>
+                                </div>
+                                <div class="col-md-2">
+                                    <input type="number" name="quantity[]" value="1" min="1" class="form-control form-control-sm" placeholder="Qty" required>
+                                </div>
                             </div>
-                            <div class="col-md-5">
-                                <input type="text" name="dosage_instructions[]" class="form-control form-control-sm" placeholder="Dosage (e.g. 1 tab 3x daily x 5 days)">
-                            </div>
-                            <div class="col-md-2">
-                                <input type="number" name="quantity[]" value="1" min="1" class="form-control form-control-sm" placeholder="Qty">
+                            <input type="hidden" name="is_external[]" value="0" class="is-external-input">
+                            <div class="small text-warning-emphasis mt-1 d-none external-rx-notice">
+                                <i class="bi bi-exclamation-circle me-1"></i>Out of stock in clinic - will print on Discharge Summary for outside purchase (not billed).
                             </div>
                         </div>
                     </div>
@@ -267,31 +291,68 @@
         // Add / Remove multiple medication rows
         const medContainer = document.getElementById('medicationRowsContainer');
         const addMedBtn = document.getElementById('addMedicationRowBtn');
-        if (addMedBtn && medContainer) {
-            addMedBtn.addEventListener('click', () => {
-                const row = document.createElement('div');
-                row.className = 'row g-2 medication-row';
-                row.innerHTML = `
-                    <div class="col-md-5">
-                        <input type="text" name="medication_name[]" class="form-control form-control-sm" placeholder="Medication name">
-                    </div>
-                    <div class="col-md-4">
-                        <input type="text" name="dosage_instructions[]" class="form-control form-control-sm" placeholder="Dosage instructions">
-                    </div>
-                    <div class="col-md-2">
-                        <input type="number" name="quantity[]" value="1" min="1" class="form-control form-control-sm" placeholder="Qty">
-                    </div>
-                    <div class="col-md-1">
-                        <button type="button" class="btn btn-outline-danger btn-sm w-100 remove-med-row" title="Remove">&times;</button>
-                    </div>
-                `;
-                medContainer.appendChild(row);
+
+        function handleMedRowChange(row){
+            const select = row.querySelector('.med-catalog-select');
+            const customInput = row.querySelector('.custom-med-input');
+            const externalInput = row.querySelector('.is-external-input');
+            const notice = row.querySelector('.external-rx-notice');
+            const selectedOption = select.options[select.selectedIndex];
+
+            if(select.value == 'CUSTOM') {
+                customInput.classList.remove('d-none');
+                customInput.required = true;
+                externalInput.value = '1';
+                notice.classList.remove('d-none')
+            } else {
+                customInput.classList.add('d-none')
+                customInput.required = false;
+                customInput.value = '';
+
+                if (selectedOption && selectedOption.dataset.stock == 'out' && select.value !== '') {
+                    externalInput.value = '1';
+                    notice.classList.remove('d-none');
+                } else {
+                    externalInput.value = '0';
+                    notice.classList.add('d-none');
+                }
+            }
+        }
+
+        if (medContainer) {
+            medContainer.addEventListener('change', (e) => {
+                if (e.target.classList.contains('med-catalog-select')) {
+                    handleMedRowChange(e.target.closest('.medication-row'));
+                }
             });
 
             medContainer.addEventListener('click', (e) => {
-                if (e.target.classList.contains('remove-med-row')) {
+                if (e.target.closest('.remove-med-row')) {
                     e.target.closest('.medication-row').remove();
                 }
+            });
+        }
+
+        if (addMedBtn && medContainer) {
+            const firstRowTemplate = medContainer.querySelector('.medication-row').cloneNode(true);
+            addMedBtn.addEventListener('click', () => {
+                const newRow = firstRowTemplate.cloneNode(true);
+                newRow.querySelector('.med-catalog-select').value = '';
+                newRow.querySelector('.custom-med-input').value = '';
+                newRow.querySelector('.custom-med-input').classList.add('d-none');
+                newRow.querySelector('input[name="dosage_instructions[]"]').value = '';
+                newRow.querySelector('input[name="quantity"]').value = '1';
+                newRow.querySelector('.is-external-input').value = '0';
+                newRow.querySelector('.external-rx-notice').classList.add('d-none');
+
+                // Append a remove button on extra rows
+                const headerRow = newRow.querySelector('.row');
+                const removeCol = document.createElement('div');
+                removeCol.className = 'col-12 text-end';
+                removeCol.innerHTML = '<button type="button" class="btn btn-link text-danger btn-sm p-0 remove-med-row"><i class="bi bi-trash me-1></i>Remove</button>';
+                headerRow.appendChild(removeCol);
+
+                medContainer.appendChild(newRow);
             });
         }
     });

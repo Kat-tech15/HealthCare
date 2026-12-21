@@ -1,0 +1,316 @@
+{% extends 'base.html' %}
+{% block title %}Pharmacy Stock &amp; Inventory | {{ hospital.name }}{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div>
+        {% if request.user.role == 'HOSPITAL_ADMIN' %}
+            <a href="{% url 'hospital_admin_dashboard' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                <i class="bi bi-arrow-left me-1"></i>Back to Overview
+            </a>
+        {% else %}
+            <a href="{% url 'pharmacy_queue' %}" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
+                <i class="bi bi-arrow-left me-1"></i>Back to Pharmacy Queue
+            </a>
+        {% endif %}
+        <h3 class="fw-bold mb-0 mt-2">{{ hospital.name }} — Pharmacy Stock &amp; Inventory</h3>
+        <p class="text-muted small mb-0">
+            {% if request.user.role == 'HOSPITAL_ADMIN' %}
+                Add new medications, monitor stock depletion, and restock depleted drugs
+            {% else %}
+                Live availability of in-house medications (contact Hospital Admin to restock depleted items)
+            {% endif %}
+        </p>
+    </div>
+    <span class="badge bg-teal text-white px-3 py-2">{{ total_count }} Medications</span>
+</div>
+
+<!-- Quick Add New Medication Form (Hospital Admin Only) -->
+{% if request.user.role == 'HOSPITAL_ADMIN' %}
+<div class="card-hms p-4 mb-4">
+    <h6 class="fw-bold mb-3"><i class="bi bi-plus-circle text-teal me-2"></i>Add New Medication to Pharmacy Stock</h6>
+    <form action="{% url 'add_hospital_service' %}" method="post" class="row g-2 align-items-center">
+        {% csrf_token %}
+        <input type="hidden" name="category" value="PHARMACY">
+        <div class="col-md-5">
+            <input type="text" name="name" class="form-control form-control-sm" placeholder="Medication name & strength (e.g. Amoxicillin 500mg)" required>
+        </div>
+        <div class="col-md-3">
+            <input type="number" step="0.01" min="0" name="price" class="form-control form-control-sm" placeholder="Unit Price (KES)" required>
+        </div>
+        <div class="col-md-2">
+            <input type="number" min="0" name="stock_quantity" class="form-control form-control-sm" placeholder="Initial Qty" required>
+        </div>
+        <div class="col-md-2">
+            <button type="submit" class="btn btn-teal btn-sm w-100">Add Drug</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+<!-- Search & Stock Status Filter Bar -->
+<div class="card-hms p-3 mb-4">
+    <form method="get" action="{% url 'hospital_pharmacy_stock' %}" class="row g-2 align-items-center">
+        <div class="col-md-5">
+            <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search medication name...">
+        </div>
+        <div class="col-md-4">
+            <select name="status" class="form-select form-select-sm">
+                <option value="">All Stock Levels</option>
+                <option value="out" {% if stock_status == 'out' %}selected{% endif %}>Out of Stock (0)</option>
+                <option value="low" {% if stock_status == 'low' %}selected{% endif %}>Low Stock</option>
+                <option value="in" {% if stock_status == 'in' %}selected{% endif %}>Healthy Stock</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-flex gap-2">
+            <button type="submit" class="btn btn-teal btn-sm w-100">Filter</button>
+            {% if query or stock_status %}
+                <a href="{% url 'hospital_pharmacy_stock' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+            {% endif %}
+        </div>
+    </form>
+</div>
+
+<!-- Paginated Pharmacy Stock Table -->
+<div class="card-hms p-4">
+    <div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Medication Name</th>
+                    <th>Available Stock</th>
+                    <th>Availability</th>
+                    <th class="text-end">Unit Price (KES)</th>
+                    {% if request.user.role == 'HOSPITAL_ADMIN' %}
+                        <th class="text-end">Actions</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for drug in page_obj %}
+                <tr>
+                    <td class="text-muted small">{{ forloop.counter0|add:page_obj.start_index }}</td>
+                    <td class="fw-semibold">{{ drug.name }}</td>
+                    <td>
+                        {% if drug.stock_quantity == 0 %}
+                            <span class="badge bg-danger-subtle text-danger-emphasis">Out of Stock (0)</span>
+                        {% elif drug.stock_quantity <= drug.reorder_level %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis">Low: {{ drug.stock_quantity }} units</span>
+                        {% else %}
+                            <span class="badge bg-success-subtle text-success-emphasis">{{ drug.stock_quantity }} units</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if drug.is_active %}
+                            <span class="badge bg-success-subtle text-success-emphasis">Active</span>
+                        {% else %}
+                            <span class="badge bg-secondary-subtle text-body">Hidden</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end fw-bold">{{ drug.price }}</td>
+                    {% if request.user.role == 'HOSPITAL_ADMIN' %}
+                    <td class="text-end text-nowrap">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-success restock-service-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#restockServiceModal"
+                                data-action-url="{% url 'hospital_service_restock' drug.id %}"
+                                data-name="{{ drug.name }}"
+                                data-current-stock="{{ drug.stock_quantity }}">
+                            <i class="bi bi-plus-circle me-1"></i>Restock
+                        </button>
+
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary edit-service-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#editServiceModal"
+                                data-action-url="{% url 'hospital_service_edit' drug.id %}"
+                                data-name="{{ drug.name }}"
+                                data-category="{{ drug.category }}"
+                                data-price="{{ drug.price }}"
+                                data-active="{{ drug.is_active|yesno:'true,false' }}">
+                            <i class="bi bi-pencil-square me-1"></i>Edit
+                        </button>
+
+                        <button type="button"
+                                class="btn btn-sm btn-outline-danger delete-service-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#deleteServiceModal"
+                                data-action-url="{% url 'hospital_service_delete' drug.id %}"
+                                data-name="{{ drug.name }}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="{% if request.user.role == 'HOSPITAL_ADMIN' %}6{% else %}5{% endif %}" class="text-center text-muted py-4">
+                        No medications in pharmacy inventory yet.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+        <span class="small text-muted">
+            Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+        </span>
+        <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}{% if stock_status %}&status={{ stock_status }}{% endif %}">
+                        &laquo; Previous
+                    </a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">&laquo; Previous</span></li>
+            {% endif %}
+
+            {% if page_obj.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query }}{% endif %}{% if stock_status %}&status={{ stock_status }}{% endif %}">
+                        Next &raquo;
+                    </a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">Next &raquo;</span></li>
+            {% endif %}
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+{% if request.user.role == 'HOSPITAL_ADMIN' %}
+<!-- Restock Modal -->
+<div class="modal fade" id="restockServiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content card-hms border-0 shadow">
+            <div class="modal-header border-bottom" style="border-color: var(--hms-border) !important;">
+                <h5 class="modal-title fw-bold text-success">
+                    <i class="bi bi-box-seam me-2"></i>Restock Medication
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" id="restockServiceForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <p class="mb-2">
+                        Medication: <strong id="restockServiceName"></strong><br>
+                        <span class="small text-muted">Current Stock: <strong id="restockCurrentStock">0</strong> units</span>
+                    </p>
+                    <label class="form-label small fw-semibold">Quantity to Add</label>
+                    <input type="number" name="added_quantity" min="1" class="form-control form-control-sm" placeholder="e.g. 50" required>
+                </div>
+                <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-success btn-sm px-3">Add Stock</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Edit Medication Modal -->
+<div class="modal fade" id="editServiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content card-hms border-0 shadow">
+            <div class="modal-header border-bottom" style="border-color: var(--hms-border) !important;">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-pencil-square text-teal me-2"></i>Edit Medication
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" id="editServiceForm">
+                {% csrf_token %}
+                <input type="hidden" name="category" id="editServiceCategory" value="PHARMACY">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Medication Name</label>
+                        <input type="text" name="name" id="editServiceName" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Unit Price (KES)</label>
+                        <input type="number" step="0.01" min="0" name="price" id="editServicePrice" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" name="is_active" id="editServiceActive">
+                        <label class="form-check-label small" for="editServiceActive">
+                            Active (Available to doctors)
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal btn-sm px-3">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Medication Modal -->
+<div class="modal fade" id="deleteServiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content card-hms border-0 shadow">
+            <div class="modal-header border-bottom" style="border-color: var(--hms-border) !important;">
+                <h5 class="modal-title fw-bold text-danger">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>Delete Medication
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" id="deleteServiceForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <p class="mb-2">
+                        Are you sure you want to delete <strong id="deleteServiceName"></strong>?
+                    </p>
+                    <p class="small text-muted mb-0">
+                        Past prescriptions and invoices remain intact, but this medication will no longer appear in the doctor's selector.
+                    </p>
+                </div>
+                <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-danger btn-sm px-3">Delete Permanently</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const restockForm = document.getElementById('restockServiceForm');
+        document.querySelectorAll('.restock-service-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                restockForm.action = btn.dataset.actionUrl;
+                document.getElementById('restockServiceName').textContent = btn.dataset.name;
+                document.getElementById('restockCurrentStock').textContent = btn.dataset.currentStock;
+            });
+        });
+
+        const editForm = document.getElementById('editServiceForm');
+        document.querySelectorAll('.edit-service-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                editForm.action = btn.dataset.actionUrl;
+                document.getElementById('editServiceName').value = btn.dataset.name;
+                document.getElementById('editServiceCategory').value = btn.dataset.category || 'PHARMACY';
+                document.getElementById('editServicePrice').value = btn.dataset.price;
+                document.getElementById('editServiceActive').checked = btn.dataset.active === 'true';
+            });
+        });
+
+        const deleteForm = document.getElementById('deleteServiceForm');
+        document.querySelectorAll('.delete-service-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                deleteForm.action = btn.dataset.actionUrl;
+                document.getElementById('deleteServiceName').textContent = btn.dataset.name;
+            });
+        });
+    });
+</script>
+{% endif %}
+{% endblock %}

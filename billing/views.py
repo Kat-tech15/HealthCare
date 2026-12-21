@@ -32,17 +32,3 @@ class CheckoutDetailView(HospitalRoleRequiredMixin, View):
             'items': invoice.items.all().order_by('created_at'),
             'payments': invoice.payments.all().order_by('-created_at'),
         })
-
-class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
-    allowed_roles = ['HOSPITAL_ADMIN']
-
-    def post(self, request):
-        ServiceCatalog.objects.create(
-            hospital=request.user.hospital,
-            category=request.POST.get('category'),
-            name=request.POST.get('name'),
-            price=request.POST.get('price'),
-            is_active=True
-        )
-        messages.success(request, "Service added to hospital price list.")
-        return redirect('hospital_admin_dashboard')

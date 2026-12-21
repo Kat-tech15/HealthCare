@@ -25,7 +25,6 @@
                 <option value="CONSULTATION" {% if selected_category == 'CONSULTATION' %}selected{% endif %}>Consultation</option>
                 <option value="LAB" {% if selected_category == 'LAB' %}selected{% endif %}>Laboratory Test</option>
                 <option value="PROCEDURE" {% if selected_category == 'PROCEDURE' %}selected{% endif %}>Medical Procedure</option>
-                <option value="PHARMACY" {% if selected_category == 'PHARMACY' %}selected{% endif %}>Pharmacy Item</option>
             </select>
         </div>
         <div class="col-md-3 d-flex gap-2">
@@ -46,7 +45,6 @@
                     <th>#</th>
                     <th>Category</th>
                     <th>Service / Drug Name</th>
-                    <th>Stock</th>
                     <th>Status</th>
                     <th class="text-end">Price (KES)</th>
                     <th class="text-end">Actions</th>
@@ -58,19 +56,6 @@
                     <td class="text-muted small">{{ forloop.counter0|add:page_obj.start_index }}</td>
                     <td><span class="badge bg-secondary-subtle text-body border">{{ service.get_category_display }}</span></td>
                     <td class="fw-medium">{{ service.name }}</td>
-                    <td class="small">
-                        {% if service.category == 'PHARMACY' %}
-                            {% if service.stock_quantity == 0 %}
-                                <span class="badge bg-danger-subtle text-danger-emphasis">Out of Stock (0)</span>
-                            {% elif service.stock_quantity <= service.reorder_level %}
-                                <span class="badge bg-warning-subtle text-warning-emphasis">Low: {{ service.stock_quantity }}</span>
-                            {% else %}
-                                <span class="badge bg-success-subtle text-success-emphasis">In Stock: {{ service.stock_quantity }}</span>
-                            {% endif %}
-                        {% else %}
-                            <span class="text-muted">N/A</span>
-                        {% endif %}
-                    </td>
                     <td>
                         {% if service.is_active %}
                             <span class="badge bg-success-subtle text-success-emphasis">Active</span>

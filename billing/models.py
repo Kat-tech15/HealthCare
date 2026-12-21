@@ -18,7 +18,7 @@ class ServiceCatalog(models.Model):
     name = models.CharField(max_length=255) # e.g., "General Consultation", "Full Hemogram"
     price = models.DecimalField(max_digits=10, decimal_places=2)
     stock_quantity = models.PositiveIntegerField(default=0, help_text='available units for Pharmacy items')
-    record_level = models.PositiveIntegerField(default=10, help_text='Low-stock alert threshold')
+    reorder_level = models.PositiveIntegerField(default=10, help_text='Low-stock alert threshold')
     is_active = models.BooleanField(default=False)
 
     @property
