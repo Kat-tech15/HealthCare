@@ -49,7 +49,8 @@
             <button type="submit" class="btn btn-teal btn-sm w-100">
                 <i class="bi bi-funnel-fill me-1"></i>Filter</button>
             {% if query or action_filter or date_from or date_to %}
-                <a href="{% url 'hospital_audit_logs' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+                <a href="{% url 'hospital_audit_logs' %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
             {% endif %}
         </div>
     </form>

@@ -40,7 +40,7 @@
                 <hr class="my-4">
 
                 <!-- Step 1: Doctor Chooses Next Destination -->
-                <h6 class="fw-bold mb-2"><i class="bi bi-signpost-split text-teal me-2"></i>Next Step / Patient Destination</h6>
+                <h6 class="fw-bold mb-2"><i class="bi bi-signpost-split text-teal me-2"></i>Next Step</h6>
                 <div class="btn-group w-100 mb-4" role="group" aria-label="Routing Destination">
                     <input type="radio" class="btn-check" name="action" id="routeLab" value="SEND_TO_LAB" autocomplete="off" checked>
                     <label class="btn btn-outline-primary" for="routeLab">
@@ -50,11 +50,6 @@
                     <input type="radio" class="btn-check" name="action" id="routePharmacy" value="SEND_TO_PHARMACY" autocomplete="off">
                     <label class="btn btn-outline-info" for="routePharmacy">
                         <i class="bi bi-capsule me-1"></i>Send to Pharmacy
-                    </label>
-
-                    <input type="radio" class="btn-check" name="action" id="routeCheckout" value="COMPLETE" autocomplete="off">
-                    <label class="btn btn-outline-success" for="routeCheckout">
-                        <i class="bi bi-check2-circle me-1"></i>Complete &amp; Checkout
                     </label>
                 </div>
 
@@ -192,7 +187,7 @@
             {% endfor %}
         </div>
 
-                <!-- Prescriptions Given During Current Visit (Tracks Round 1 & Round 2) -->
+        <!-- Prescriptions Given During Current Visit (Tracks Round 1 & Round 2) -->
         {% if visit.prescriptions.exists %}
         <div class="card-hms p-3 mb-3">
             <h6 class="fw-bold text-center mb-2">Current Visit Medications</h6>
@@ -206,7 +201,25 @@
                     {% if rx.is_dispensed %}
                         <span class="badge bg-success-subtle text-success-emphasis">Dispensed</span>
                     {% else %}
-                        <span class="badge bg-warning-subtle text-warning-emphasis">Queued</span>
+                        {% if rx.is_external_purchase %}
+                            <span class="badge bg-warning-subtle text-warning-emphasis">External</span>
+                        {% else %}
+                            <span class="badge bg-info-subtle text-info-emphasis">Queued</span>
+                        {% endif %}
+                        <button type="button"
+                                class="btn btn-outline-primary btn-sm py-0 px-2 edit-rx-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#editPrescriptionModal"
+                                data-action-url="{% url 'prescription_edit' rx.id }"
+                                data-catalog-id="{{ rx.catalog_item_id|default:'' }}"
+                                data-name="{{ rx.medication_name }}"
+                                data-dosage="{{ rx.dosage_instructions }}"
+                                data-qty="{{ rx.quantity }}"
+                                data-external="{{ rx.is_external_purchase|yesno:'true,false' }}"
+                                data-allergies="{{ visit.patient.allergies|default:'' }}">
+                            <i class="bi bi-pencil-square"></i>
+
+                        </button>
                     {% endif %}
                 </div>
             {% endfor %}
@@ -266,50 +279,41 @@
                 pharmacySection.classList.add('d-none');
 
                 submitBtn.innerHTML = '<i class="bi bi-eyedropper me-1"></i>Save Assessment &amp; Send to Lab';
-            } else if (selected === 'SEND_TO_PHARMACY') {
+            } else {
                 labSection.disabled = true;
                 labSection.classList.add('d-none');
 
                 pharmacySection.disabled = false;
                 pharmacySection.classList.remove('d-none');
 
-                submitBtn.innerHTML = '<i class="bi bi-capsule-pill me-1"></i>Save Assessment &amp; Send to Pharmacy';
-            } else {
-                labSection.disabled = true;
-                labSection.classList.add('d-none');
-
-                pharmacySection.disabled = true;
-                pharmacySection.classList.remove('d-none');
-
-                submitBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i>Complete Visit &amp; Send to Checkout';
+                submitBtn.innerHTML = '<i class="bi bi-capsule me-1"></i>Save Assessment &amp; Send to Pharmacy';
             }
         }
 
         routeRadios.forEach((radio) => radio.addEventListener('change', toggleRoutingMode));
         toggleRoutingMode();
 
-        // Add / Remove multiple medication rows
         const medContainer = document.getElementById('medicationRowsContainer');
         const addMedBtn = document.getElementById('addMedicationRowBtn');
 
-        function handleMedRowChange(row){
+        function handleMedRowChange(row) {
             const select = row.querySelector('.med-catalog-select');
             const customInput = row.querySelector('.custom-med-input');
             const externalInput = row.querySelector('.is-external-input');
             const notice = row.querySelector('.external-rx-notice');
             const selectedOption = select.options[select.selectedIndex];
 
-            if(select.value == 'CUSTOM') {
+            if (select.value === 'CUSTOM') {
                 customInput.classList.remove('d-none');
                 customInput.required = true;
                 externalInput.value = '1';
-                notice.classList.remove('d-none')
+                notice.classList.remove('d-none');
             } else {
-                customInput.classList.add('d-none')
+                customInput.classList.add('d-none');
                 customInput.required = false;
                 customInput.value = '';
 
-                if (selectedOption && selectedOption.dataset.stock == 'out' && select.value !== '') {
+                if (selectedOption && selectedOption.dataset.stock === 'out' && select.value !== '') {
                     externalInput.value = '1';
                     notice.classList.remove('d-none');
                 } else {
@@ -338,18 +342,19 @@
             addMedBtn.addEventListener('click', () => {
                 const newRow = firstRowTemplate.cloneNode(true);
                 newRow.querySelector('.med-catalog-select').value = '';
-                newRow.querySelector('.custom-med-input').value = '';
-                newRow.querySelector('.custom-med-input').classList.add('d-none');
+                const customInput = newRow.querySelector('.custom-med-input');
+                customInput.value = '';
+                customInput.required = false;
+                customInput.classList.add('d-none');
                 newRow.querySelector('input[name="dosage_instructions[]"]').value = '';
-                newRow.querySelector('input[name="quantity"]').value = '1';
+                newRow.querySelector('input[name="quantity[]"]').value = '1';
                 newRow.querySelector('.is-external-input').value = '0';
                 newRow.querySelector('.external-rx-notice').classList.add('d-none');
 
-                // Append a remove button on extra rows
                 const headerRow = newRow.querySelector('.row');
                 const removeCol = document.createElement('div');
                 removeCol.className = 'col-12 text-end';
-                removeCol.innerHTML = '<button type="button" class="btn btn-link text-danger btn-sm p-0 remove-med-row"><i class="bi bi-trash me-1></i>Remove</button>';
+                removeCol.innerHTML = '<button type="button" class="btn btn-link text-danger btn-sm p-0 remove-med-row"><i class="bi bi-trash me-1"></i>Remove</button>';
                 headerRow.appendChild(removeCol);
 
                 medContainer.appendChild(newRow);
@@ -357,5 +362,7 @@
         }
     });
 </script>
+{% include 'clinical/partials/edit_prescription_modal.html' %}
 {% endblock %}
+
 

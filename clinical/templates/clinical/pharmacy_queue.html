@@ -2,24 +2,23 @@
 {% block title %}Pharmacy Dispensing Queue | {{ request.user.hospital.name }}{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
     <div>
         <h3 class="fw-bold mb-0">Pharmacy Dispensing Queue</h3>
         <p class="text-muted small mb-0">Dispense prescribed medications and forward charges to Checkout</p>
     </div>
-    <span class="badge bg-teal text-white px-3 py-2">{{ queue.count }} Prescriptions Pending</span>
-</div>
-<div class="d-flex align-items-center gap-2 mb-3">
-    <a href="{% url 'hospital_pharmacy_stock' %}" class="btn btn-outline-primary btn-sm px-3">
-        <i class="bi bi-box-seam me-1"></i>Check Stock Levels
-    </a>
-    <span class="badge bg-teal text-white px-3 py-2">{{ queue.count }} Prescriptions Pending</span>
+    <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-teal text-white px-3 py-2">{{ queue|length }} Prescriptions Pending</span>
+        <a href="{% url 'hospital_pharmacy_stock' %}" class="btn btn-outline-primary btn-sm px-3">
+            <i class="bi bi-box-seam me-1"></i>View Stock
+        </a>
+    </div>
 </div>
 
 <div class="row g-3">
     {% for visit in queue %}
     <div class="col-md-6">
-        <div class="card-hms p-4">
+        <div class="card-hms p-4 pharmacy-card">
             <div class="d-flex justify-content-between align-items-start mb-3">
                 <div>
                     <h5 class="fw-bold mb-0">{{ visit.patient.full_name }}</h5>
@@ -31,12 +30,32 @@
             <h6 class="small fw-bold text-uppercase text-muted mb-2">In-House Medications to Dispense</h6>
             <ul class="list-group list-group-flush mb-3 border rounded-3">
                 {% for rx in visit.pending_prescriptions %}
-                <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center">
+                <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center rx-line-item"
+                    data-unit-price="{{ rx.catalog_item.price|default:'0' }}"
+                    data-qty="{{ rx.quantity }}">
                     <div>
                         <div class="fw-semibold">{{ rx.medication_name }}</div>
-                        <div class="small text-muted">{{ rx.dosage_instructions }}</div>
+                        <div class="small text-muted">
+                            {{ rx.dosage_instructions }}
+                            {% if rx.catalog_item %}
+                                &bull; KES {{ rx.catalog_item.price }} each
+                            {% endif %}
+                        </div>
                     </div>
-                    <div class="text-end">
+                    <button type="button"
+                            class="btn btn-outline-primary btn-sm py-0 px-2 edit-rx-btn"
+                            data-bs-toggle="modal"
+                            data-bs-target="#editPrescriptionModal"
+                            data-action-url="{% url 'prescription_edit' rx.id %}"
+                            data-catalog-id="{{ rx.catalog_item_id|default:'' }}"
+                            data-name="{{ rx.medication_name }}"
+                            data-dosage="{{ rx.dosage_instructions }}"
+                            data-qty="{{ rx.quantity }}"
+                            data-external="{{ rx.is-external-purchase|yesno:'true,false' }}"
+                            data-allergies="{{ visit.patient.allergies|default:'' }}">
+                        <i class="bi bi-pencil-square"></i>Edit
+                    </button>
+                    <div class="text-end text-nowrap">
                         <span class="badge bg-secondary-subtle text-body">Qty: {{ rx.quantity }}</span>
                         {% if rx.catalog_item %}
                             <span class="badge {% if rx.catalog_item.stock_quantity >= rx.quantity %}bg-success-subtle text-success-emphasis{% else %}bg-danger-subtle text-danger-emphasis{% endif %}">
@@ -52,8 +71,16 @@
                 {% csrf_token %}
                 <div class="mb-3">
                     <label class="form-label small fw-medium">Total Medication Cost (KES)</label>
-                    <input type="number" step="0.01" min="0" name="medication_total_cost" class="form-control" placeholder="e.g. 850.00" required>
-                    <div class="form-text">Appended to Invoice {{ visit.invoice.invoice_number }} (Current Balance: KES {{ visit.invoice.balance_due }}).</div>
+                    <input type="number"
+                           step="0.01"
+                           min="0"
+                           name="medication_total_cost"
+                           class="form-control med-total-input"
+                           placeholder="e.g. 850.00"
+                           required>
+                    <div class="form-text">
+                        Auto-calculated from unit prices (editable). Appended to Invoice {{ visit.invoice.invoice_number }} (Current Balance: KES {{ visit.invoice.balance_due }}).
+                    </div>
                 </div>
                 <div class="d-flex gap-2">
                     <button type="submit" name="next_step" value="RETURN_TO_DOCTOR" class="btn btn-outline-primary btn-sm w-50">
@@ -75,5 +102,22 @@
     </div>
     {% endfor %}
 </div>
-{% endblock %}
 
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        document.querySelectorAll('.pharmacy-card').forEach((card) => {
+            let total = 0;
+            card.querySelectorAll('.rx-line-item').forEach((item) => {
+                const unitPrice = parseFloat(item.dataset.unitPrice) || 0;
+                const qty = parseInt(item.dataset.qty, 10) || 0;
+                total += unitPrice * qty;
+            });
+            const costInput = card.querySelector('.med-total-input');
+            if (costInput && total > 0) {
+                costInput.value = total.toFixed(2);
+            }
+        });
+    });
+</script>
+{% include 'clinical/partials/edit_prescription_modal.html' %}
+{% endblock %}

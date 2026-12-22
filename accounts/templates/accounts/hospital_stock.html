@@ -22,6 +22,7 @@
 </div>
 
 <!-- Quick Add New Medication Form (Hospital Admin & Pharmacist) -->
+{% if request.user.role == 'HOSPITAL_ADMIN' or request.user.role == 'PHARMACIST' %}
 <div class="card-hms p-4 mb-4">
     <h6 class="fw-bold mb-3"><i class="bi bi-plus-circle text-teal me-2"></i>Add New Medication to Pharmacy Stock</h6>
     <form action="{% url 'add_hospital_service' %}" method="post" class="row g-2 align-items-center">
@@ -43,6 +44,7 @@
         </div>
     </form>
 </div>
+{% endif %}
 
 <!-- Search & Stock Status Filter Bar -->
 <div class="card-hms p-3 mb-4">
@@ -50,7 +52,7 @@
         <div class="col-md-5">
             <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search medication name...">
         </div>
-        <div class="col-md-4">
+        <div class="col-md-3">
             <select name="status" class="form-select form-select-sm">
                 <option value="">All Stock Levels</option>
                 <option value="out" {% if stock_status == 'out' %}selected{% endif %}>Out of Stock (0)</option>
@@ -58,13 +60,17 @@
                 <option value="in" {% if stock_status == 'in' %}selected{% endif %}>Healthy Stock</option>
             </select>
         </div>
-        <div class="col-md-3 d-flex gap-2">
+        <div class="col-md-2 d-flex gap-2">
             <button type="submit" class="btn btn-teal btn-sm w-100">
                 <i class="bi bi-funnel-fill me-1"></i>Filter
             </button>
+            
+        </div>
+        <div class="col-md-2">
             {% if query or stock_status %}
-                <a href="{% url 'hospital_pharmacy_stock' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
-            {% endif %}
+                <a href="{% url 'hospital_pharmacy_stock' %}" class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
+            {% endif %}        
         </div>
     </form>
 </div>

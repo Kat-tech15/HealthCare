@@ -1,0 +1,103 @@
+<div class="modal fade" id="editPrescriptionModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content card-hms border-0 shadow">
+            <div class="modal-header border-bottom" style="border-color: var(--hms-border) !important;">
+                <h5 class="modal-title fw-bold">
+                    <i class="bi bi-pencil-square text-teal me-2"></i>Edit Prescription
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <form method="post" id="editPrescriptionForm">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <div class="small text-danger mb-2 d-none" id="editRxAllergyAlert">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Patient Allergies: <strong id="editRxAllergies"></strong>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Medication (Live Stock)</label>
+                        <select name="pharmacy_service_id" id="editRxCatalogSelect" class="form-select form-select-sm">
+                            {% for item in pharmacy_items %}
+                                <option value="{{ item.id }}" data-stock="{{ item.stock_quantity }}">
+                                    {{ item.name }} — {% if item.stock_quantity > 0 %}In Stock ({{ item.stock_quantity }}){% else %}OUT OF STOCK (0){% endif %}
+                                </option>
+                            {% endfor %}
+                            <option value="CUSTOM" data-stock="0">+ Other / External Pharmacy Drug</option>
+                        </select>
+                        <input type="text"
+                               name="custom_medication_name"
+                               id="editRxCustomName"
+                               class="form-control form-control-sm mt-2 d-none"
+                               placeholder="Enter medication name...">
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-8">
+                            <label class="form-label small fw-semibold">Dosage Instructions</label>
+                            <input type="text" name="dosage_instructions" id="editRxDosage" class="form-control form-control-sm" required>
+                        </div>
+                        <div class="col-4">
+                            <label class="form-label small fw-semibold">Quantity</label>
+                            <input type="number" name="quantity" id="editRxQty" min="1" class="form-control form-control-sm" required>
+                        </div>
+                    </div>
+
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="is_external_purchase" id="editRxExternal">
+                        <label class="form-check-label small" for="editRxExternal">
+                            Outside pharmacy purchase (exclude from clinic billing)
+                        </label>
+                    </div>
+
+                    <div>
+                        <label class="form-label small fw-semibold">Reason for Change (optional)</label>
+                        <input type="text" name="edit_reason" class="form-control form-control-sm" placeholder="e.g. Penicillin allergy or out of stock">
+                    </div>
+                </div>
+                <div class="modal-footer border-top" style="border-color: var(--hms-border) !important;">
+                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-teal btn-sm px-3">Save Prescription</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const form = document.getElementById('editPrescriptionForm');
+        const select = document.getElementById('editRxCatalogSelect');
+        const customInput = document.getElementById('editRxCustomName');
+        const externalCheck = document.getElementById('editRxExternal');
+        const allergyAlert = document.getElementById('editRxAllergyAlert');
+        const allergyText = document.getElementById('editRxAllergies');
+
+        function syncCustomInput() {
+            const isCustom = select.value === 'CUSTOM';
+            customInput.classList.toggle('d-none', !isCustom);
+            customInput.required = isCustom;
+            if (isCustom) {
+                externalCheck.checked = true;
+            }
+        }
+
+        select.addEventListener('change', syncCustomInput);
+
+        document.querySelectorAll('.edit-rx-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                form.action = btn.dataset.actionUrl;
+                select.value = btn.dataset.catalogId || 'CUSTOM';
+                customInput.value = btn.dataset.catalogId ? '' : btn.dataset.name;
+                document.getElementById('editRxDosage').value = btn.dataset.dosage;
+                document.getElementById('editRxQty').value = btn.dataset.qty;
+                externalCheck.checked = btn.dataset.external === 'true';
+
+                const allergies = (btn.dataset.allergies || '').trim();
+                allergyAlert.classList.toggle('d-none', !allergies);
+                allergyText.textContent = allergies;
+
+                syncCustomInput();
+            });
+        });
+    });
+</script>

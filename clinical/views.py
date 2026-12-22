@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.utils import timezone
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Q, Prefetch
+from django.db.models import Q, Prefetch, F
 from accounts.permissions import HospitalRoleRequiredMixin
 from accounts.services import normalize_kenyan_phone
 from billing.models import Invoice, BillItem, ServiceCatalog
@@ -13,6 +13,8 @@ from accounts.models import User
 from django.http import JsonResponse
 from django.core.paginator import Paginator
 from decimal import Decimal 
+from django.urls import reverse
+from audits.services import log_patient_access
 
 
 class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
@@ -347,6 +349,10 @@ class DoctorConsultationView(HospitalRoleRequiredMixin, View):
                 qty = int((quantities[i] if i < len(quantities) else '') or 1)
                 is_ext = (external_flags[i] if i < len(external_flags) else '0') == '1'
 
+                if svc_id == 'CUSTOM':
+                    svc_id = ''
+                    is_ext = True
+
                 if not svc_id and not custom_name:
                     continue
 
@@ -499,7 +505,13 @@ class PharmacyQueueView(HospitalRoleRequiredMixin, View):
             .prefetch_related(Prefetch('prescriptions', queryset=pending_rx_qs, to_attr='pending_prescriptions'))
             .order_by('updated_at')
         )
-        return render(request, 'clinical/pharmacy_queue.html', {'queue': queue})
+        pharmacy_items = ServiceCatalog.objects.filter(
+            hospital=request.user.hospital,
+            category='PHARMACY',
+            is_active=True,
+        ).order_by('name')
+
+        return render(request, 'clinical/pharmacy_queue.html', {'queue': queue, 'pharmacy_items': pharmacy_items })
 
     @transaction.atomic
     def post(self, request, visit_id):
@@ -557,4 +569,75 @@ class PharmacyQueueView(HospitalRoleRequiredMixin, View):
         visit.save(update_fields=['status', 'updated_at'])
         messages.success(request, msg)
         return redirect('pharmacy_queue')
+
+class PrescriptionUpdateView(HospitalRoleRequiredMixin, View):
+    """Allows Doctors and Pharmacists to edit an undispensed prescription (swap drug, dosage, qty, or external flag)."""
+    allowed_roles = ['DOCTOR', 'PHARMACIST']
+
+    @transaction.atomic
+    def post(self, request, rx_id):
+        rx = get_object_or_404(
+            Prescription.objects.select_related('visit__patient', 'catalog_item'),
+            id=rx_id,
+            hospital=request.user.hospital,
+        )
+        visit = rx.visit
+        fallback_url = (
+            reverse('pharmacy_queue')
+            if request.user.role == 'PHARMACIST'
+            else reverse('doctor_consult', kwargs={'visit_id': visit_id})
+        )
+
+        if rs.is_dispensed:
+            messages.success(request, "Dispensed prescriptions cannot be edited since stock and billing are already recorded.")
+            return redirect(fallback_url)
+
+        svc_id = request.POST.get('pharmacy_service_id', '').strip()
+        custom_name = request.POST.get('custom_medication_name', '').strip()
+        dosage = request.POST.get('dosage_instructions', '').strip()
+        is_ext = request.POST.get('is_external_purchase', '') == 'on'
+        reason = request.POST.get('edit_reason', '').strip()
+
+        try:
+            qty = int(request.POST.get('quantity') or 1)
+            if qty <= 0:
+                raise ValueError
+        except ValueError:
+            messages.error(request, "Quantity must be a positive whole number.")
+            return redirect(fallback_url)
+
+        old_label = f"{rx.medication_name} (rx{rx.quantity}, {rx.dosage_instructions})"
+
+        if svc_id == 'CUSTOM' or not svc_id:
+            if not custom_name:
+                messages.error(request, "Enter a medication name for an external/custom prescription")
+                return redirect(fallback_url)
+            rx.catalog_item = None
+            rx.medication_name = custom_name
+            rx.is_external_purchase = True
+        else:
+            catalog_item = get_object_or_404(
+                ServiceCatalog,
+                id=svc_id,
+                hospital=request.user.hospital,
+                category='PHARMACY',
+            )
+            rx.catalog_item = catalog_item
+            rx.medication_name = catalog_item.name
+            rx.is_external_purchase = is_ext or catalog_item.stock_quantity <= 0
+        
+        rx.dosage_instructions = dosage
+        rx.quantity = qty
+        rx.save()
+
+        reason_note = f" Reason: {reason}" if reason else ""
+        log_patient_access(
+            request,
+            patient=visit.patient, action='PRESCRIBE_MED', 
+            details=f"Edited prescription from '{old_label}' to '{rx.medication_name} (x{rx.Quantity}, {rx.dosage_instructions})' .{reason_note}",
+        )
+
+        messages.success(request, f"Updated prescription to '{rx.medication_name}'.")
+        return redirect(fallback_url)
+
 

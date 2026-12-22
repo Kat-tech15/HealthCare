@@ -14,6 +14,7 @@ urlpatterns = [
     path('lab/visit/<uuid:visit_id>/submit/', views.LabBatchUpdateView.as_view(), name='lab_visit_submit'),
     path('lab/update/<int:order_id>/', views.LabTechUpdateView.as_view(), name='lab_update'),
     path('pharmacy-queue/', views.PharmacyQueueView.as_view(), name='pharmacy_queue'),
+    path('prescription/<int:rx_id>/edit/', views.PrescriptionUpdateView.as_view(), name='prescription_edit'),
     path('pharmacy/<uuid:visit_id>/dispense/', views.PharmacyQueueView.as_view(), name='pharmacy_dispense'), 
      
 ]

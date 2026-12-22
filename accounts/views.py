@@ -459,10 +459,14 @@ class HospitalServiceDeleteView(HospitalRoleRequiredMixin, View):
 
 class AddHospitalServiceView(HospitalRoleRequiredMixin, View):
     """Allows Hospital Admin to add a new Consultation, Lab, Procedure or Pharmacy item."""
-    allowed_roles = ['HOSPITAL_ADMIN']
+    allowed_roles = ['HOSPITAL_ADMIN', 'PHARMACIST']
     
     def post(self, request):
-        category = request.POST.get('category', 'CONSULTATION').strip()
+        if request.user.role == 'PHARMACIST':
+            category = 'PHARMACY'
+        else:
+            category = request.POST.get('category', 'CONSULTATION').strip()
+            
         name = request.POST.get('name', '').strip()
         price = Decimal(str(request.POST.get('price') or '0'))
 
@@ -528,7 +532,7 @@ class HospitalPharmacyStockView(HospitalRoleRequiredMixin, View):
 
 class RestockPharmacyItemView(HospitalRoleRequiredMixin, View):
     """Allows Hospital Admin to replenish depleted pharmacy stock."""
-    allowed_roles = ['HOSPITAL_ADMIN', 'PHARMACICT']
+    allowed_roles = ['HOSPITAL_ADMIN', 'PHARMACIST']
 
     def post(self, request, service_id):
         service = get_object_or_404(
