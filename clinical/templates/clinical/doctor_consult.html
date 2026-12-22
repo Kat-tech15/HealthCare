@@ -198,29 +198,30 @@
                         <span class="small text-muted">(x{{ rx.quantity }})</span>
                         <div class="small text-muted">{{ rx.dosage_instructions }}</div>
                     </div>
-                    {% if rx.is_dispensed %}
-                        <span class="badge bg-success-subtle text-success-emphasis">Dispensed</span>
-                    {% else %}
-                        {% if rx.is_external_purchase %}
-                            <span class="badge bg-warning-subtle text-warning-emphasis">External</span>
+                    <div class="d-flex align-items-center gap-1">
+                        {% if rx.is_dispensed %}
+                            <span class="badge bg-success-subtle text-success-emphasis">Dispensed</span>
                         {% else %}
-                            <span class="badge bg-info-subtle text-info-emphasis">Queued</span>
+                            {% if rx.is_external_purchase %}
+                                <span class="badge bg-warning-subtle text-warning-emphasis">External</span>
+                            {% else %}
+                                <span class="badge bg-info-subtle text-info-emphasis">Queued</span>
+                            {% endif %}
+                            <button type="button"
+                                    class="btn btn-outline-primary btn-sm py-0 px-2 edit-rx-btn"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#editPrescriptionModal"
+                                    data-action-url="{% url 'prescription_edit' rx.id }"
+                                    data-catalog-id="{{ rx.catalog_item_id|default:'' }}"
+                                    data-name="{{ rx.medication_name }}"
+                                    data-dosage="{{ rx.dosage_instructions }}"
+                                    data-qty="{{ rx.quantity }}"
+                                    data-external="{{ rx.is_external_purchase|yesno:'true,false' }}"
+                                    data-allergies="{{ visit.patient.allergies|default:'' }}">
+                                <i class="bi bi-pencil-square"></i>
+                            </button>
                         {% endif %}
-                        <button type="button"
-                                class="btn btn-outline-primary btn-sm py-0 px-2 edit-rx-btn"
-                                data-bs-toggle="modal"
-                                data-bs-target="#editPrescriptionModal"
-                                data-action-url="{% url 'prescription_edit' rx.id }"
-                                data-catalog-id="{{ rx.catalog_item_id|default:'' }}"
-                                data-name="{{ rx.medication_name }}"
-                                data-dosage="{{ rx.dosage_instructions }}"
-                                data-qty="{{ rx.quantity }}"
-                                data-external="{{ rx.is_external_purchase|yesno:'true,false' }}"
-                                data-allergies="{{ visit.patient.allergies|default:'' }}">
-                            <i class="bi bi-pencil-square"></i>
-
-                        </button>
-                    {% endif %}
+                    </div>
                 </div>
             {% endfor %}
         </div>

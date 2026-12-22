@@ -49,7 +49,7 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
             'query': query,
             'search_results': search_results,
             'total_active_count': all_active_visits.count(),
-            'active_visits': all_active_visits[:6],
+            'active_visits': all_active_visits[:8],
             'nurses': nurses,
         })
 
@@ -571,7 +571,7 @@ class PharmacyQueueView(HospitalRoleRequiredMixin, View):
         return redirect('pharmacy_queue')
 
 class PrescriptionUpdateView(HospitalRoleRequiredMixin, View):
-    """Allows Doctors and Pharmacists to edit an undispensed prescription (swap drug, dosage, qty, or external flag)."""
+    """Allows Doctors and Pharmacists to edit an undispensed prescription and keeps PHARMACY <-> CHECKOUT routing in sync."""
     allowed_roles = ['DOCTOR', 'PHARMACIST']
 
     @transaction.atomic
@@ -585,10 +585,10 @@ class PrescriptionUpdateView(HospitalRoleRequiredMixin, View):
         fallback_url = (
             reverse('pharmacy_queue')
             if request.user.role == 'PHARMACIST'
-            else reverse('doctor_consult', kwargs={'visit_id': visit_id})
+            else reverse('doctor_consult', kwargs={'visit_id': visit.id})
         )
 
-        if rs.is_dispensed:
+        if rx.is_dispensed:
             messages.success(request, "Dispensed prescriptions cannot be edited since stock and billing are already recorded.")
             return redirect(fallback_url)
 
@@ -606,7 +606,7 @@ class PrescriptionUpdateView(HospitalRoleRequiredMixin, View):
             messages.error(request, "Quantity must be a positive whole number.")
             return redirect(fallback_url)
 
-        old_label = f"{rx.medication_name} (rx{rx.quantity}, {rx.dosage_instructions})"
+        old_label = f"{rx.medication_name} (x{rx.quantity}, {rx.dosage_instructions})"
 
         if svc_id == 'CUSTOM' or not svc_id:
             if not custom_name:
@@ -634,8 +634,36 @@ class PrescriptionUpdateView(HospitalRoleRequiredMixin, View):
         log_patient_access(
             request,
             patient=visit.patient, action='PRESCRIBE_MED', 
-            details=f"Edited prescription from '{old_label}' to '{rx.medication_name} (x{rx.Quantity}, {rx.dosage_instructions})' .{reason_note}",
+            details=(
+                f"Edited prescription from '{old_label}' to "
+                f"'{rx.medication_name} (x{rx.quantity}, {rx.dosage_instructions}),.{reason_note}"
+            ),
         )
+
+        has_remaining_inhouse = visit.prescriptions.filter(
+            is_dispensed=False,
+            is_external_purchase=False,
+        ).exists()
+
+        if visit.status == 'PHARMACY' and not has_remaining_inhouse:
+            visit.status = 'CHECKOUT'
+            visit.save(update_fields['status', 'updated_at'])
+            messages.success(
+                request,
+                f"Updated '{rx.medication_name}' as an outside-pharmacy purchase."
+                f"No in-house items remain, so {visit.patient.full_name} was not routed to checkout.",
+            )
+            return redirect(fallback_url)
+
+        if visit.status == 'CHECKOUT' and has_remaining_inhouse:
+            visit.status = 'PHARMACY'
+            visit.save(update_fields['status', 'updated_at'])
+            messages.success(
+                request,
+                f"Updated '{rx.medication_name}' as an in-house medication. "
+                f"{visit.patient.full_name} was routed back to Pharmacy for dispensing.",
+            )
+            return redirect(fallback_url)
 
         messages.success(request, f"Updated prescription to '{rx.medication_name}'.")
         return redirect(fallback_url)

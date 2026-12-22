@@ -30,7 +30,7 @@
             <h6 class="small fw-bold text-uppercase text-muted mb-2">In-House Medications to Dispense</h6>
             <ul class="list-group list-group-flush mb-3 border rounded-3">
                 {% for rx in visit.pending_prescriptions %}
-                <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center rx-line-item"
+                <li class="list-group-item bg-transparent d-flex justify-content-between align-items-center gap-2 rx-line-item"
                     data-unit-price="{{ rx.catalog_item.price|default:'0' }}"
                     data-qty="{{ rx.quantity }}">
                     <div>
@@ -42,26 +42,26 @@
                             {% endif %}
                         </div>
                     </div>
-                    <button type="button"
-                            class="btn btn-outline-primary btn-sm py-0 px-2 edit-rx-btn"
-                            data-bs-toggle="modal"
-                            data-bs-target="#editPrescriptionModal"
-                            data-action-url="{% url 'prescription_edit' rx.id %}"
-                            data-catalog-id="{{ rx.catalog_item_id|default:'' }}"
-                            data-name="{{ rx.medication_name }}"
-                            data-dosage="{{ rx.dosage_instructions }}"
-                            data-qty="{{ rx.quantity }}"
-                            data-external="{{ rx.is-external-purchase|yesno:'true,false' }}"
-                            data-allergies="{{ visit.patient.allergies|default:'' }}">
-                        <i class="bi bi-pencil-square"></i>Edit
-                    </button>
-                    <div class="text-end text-nowrap">
+                    <div class="d-flex align-items-center gap-1 text-nowrap">
                         <span class="badge bg-secondary-subtle text-body">Qty: {{ rx.quantity }}</span>
                         {% if rx.catalog_item %}
                             <span class="badge {% if rx.catalog_item.stock_quantity >= rx.quantity %}bg-success-subtle text-success-emphasis{% else %}bg-danger-subtle text-danger-emphasis{% endif %}">
                                 Stock: {{ rx.catalog_item.stock_quantity }}
                             </span>
                         {% endif %}
+                        <button type="button"
+                                class="btn btn-outline-primary btn-sm py-0 px-2 edit-rx-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#editPrescriptionModal"
+                                data-action-url="{% url 'prescription_edit' rx.id %}"
+                                data-catalog-id="{{ rx.catalog_item_id|default:'' }}"
+                                data-name="{{ rx.medication_name }}"
+                                data-dosage="{{ rx.dosage_instructions }}"
+                                data-qty="{{ rx.quantity }}"
+                                data-external="{{ rx.is_external_purchase|yesno:'true,false' }}"
+                                data-allergies="{{ visit.patient.allergies|default:'' }}">
+                            <i class="bi bi-pencil-square me-1"></i>Edit
+                        </button>
                     </div>
                 </li>
                 {% endfor %}
