@@ -1,13 +1,52 @@
 {% extends 'base.html' %}
-{% block title %}Billing & Checkout Queue | {{ request.user.hospital.name }}{% endblock %}
+{% block title %}All Invoices | {{ request.user.hospital.name }}{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex flex-column flex-md-row justify-content-md-between align-items-md-center gap-2 mb-4">
     <div>
-        <h3 class="fw-bold mb-0">Billing & Payment Queue</h3>
-        <p class="text-muted small mb-0">Collect upfront consultation fees and settle final visit balances</p>
+        <h3 class="fw-bold mb-0">All Invoices</h3>
+        <p class="text-muted small mb-0">Browse pending and settled hospital bills</p>
     </div>
-    <span class="badge bg-teal text-white px-3 py-2">{{ invoices.count }} Pending Invoices</span>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="badge bg-teal text-white px-3 py-2">{{ total_count }} Total</span>
+        <a
+            href="{% url 'checkout_queue' %}"
+            class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center text-nowrap"
+        >
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Pending Queue
+        </a>
+    </div>
+</div>
+
+<div class="card-hms p-3 mb-4">
+    <form method="get" action="{% url 'all_invoices' %}" class="row g-2 align-items-stretch">
+        <div class="col-md-8">
+            <input
+                type="text"
+                name="q"
+                value="{{ query }}"
+                class="form-control form-control-sm h-100"
+                placeholder="Search invoice number, patient name, or Patient No..."
+                aria-label="Search invoices"
+            >
+        </div>
+        <div class="col-md-4 d-flex align-items-stretch gap-2">
+            <button
+                type="submit"
+                class="btn btn-teal btn-sm flex-fill w-100 d-inline-flex align-items-center justify-content-center text-nowrap py-1 px-2"
+            >
+                <i class="bi bi-funnel-fill me-1" aria-hidden="true"></i>Filter
+            </button>
+            {% if query %}
+                <a
+                    href="{% url 'all_invoices' %}"
+                    class="btn btn-outline-secondary btn-sm flex-fill w-100 d-inline-flex align-items-center justify-content-center text-nowrap py-1 px-2"
+                >
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Reset
+                </a>
+            {% endif %}
+        </div>
+    </form>
 </div>
 
 <div class="card-hms p-4">
@@ -17,7 +56,7 @@
                 <tr>
                     <th>Invoice</th>
                     <th>Patient</th>
-                    <th>Payment Stage</th>
+                    <th>Status</th>
                     <th>Total Billed</th>
                     <th>Paid So Far</th>
                     <th>Balance Due</th>
@@ -33,13 +72,17 @@
                         <div class="small text-muted">{{ inv.visit.patient.patient_number }}</div>
                     </td>
                     <td>
-                        {% if inv.visit.status == 'AWAITING_PAYMENT' %}
+                        {% if inv.balance_due <= 0 %}
+                            <span class="badge bg-success-subtle text-success-emphasis border">
+                                <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Settled
+                            </span>
+                        {% elif inv.visit.status == 'AWAITING_PAYMENT' %}
                             <span class="badge bg-warning-subtle text-warning-emphasis border">
-                                <i class="bi bi-hourglass-split me-1"></i>Upfront Consultation
+                                <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>Upfront Consultation
                             </span>
                         {% else %}
                             <span class="badge bg-info-subtle text-info-emphasis border">
-                                <i class="bi bi-receipt me-1"></i>Final Chechout
+                                <i class="bi bi-receipt me-1" aria-hidden="true"></i>Final Checkout
                             </span>
                         {% endif %}
                     </td>
@@ -47,21 +90,64 @@
                     <td class="text-success fw-medium">KES {{ inv.total_paid }}</td>
                     <td class="fw-bold fs-6">KES {{ inv.balance_due }}</td>
                     <td class="text-end">
-                        <a href="{% url 'checkout_detail' inv.id %}" class="btn btn-teal btn-sm px-3">
-                            Process Payment <i class="bi bi-credit-card ms-1"></i>
+                        <a
+                            href="{% url 'checkout_detail' inv.id %}"
+                            class="btn btn-teal btn-sm px-3 d-inline-flex align-items-center text-nowrap"
+                        >
+                            {% if inv.balance_due <= 0 %}
+                                View <i class="bi bi-eye ms-1" aria-hidden="true"></i>
+                            {% else %}
+                                Process Payment <i class="bi bi-credit-card ms-1" aria-hidden="true"></i>
+                            {% endif %}
                         </a>
                     </td>
                 </tr>
                 {% empty %}
                 <tr>
                     <td colspan="7" class="text-center text-muted py-5">
-                        <i class="bi bi-cash-coin fs-1 text-teal d-block mb-2"></i>
-                        No pending bills in the queue right now.
+                        <i class="bi bi-receipt fs-1 text-teal d-block mb-2" aria-hidden="true"></i>
+                        No invoices found.
                     </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+
+    {% if page_obj and page_obj.has_other_pages %}
+        <nav aria-label="Invoice pages" class="mt-4 d-flex flex-column flex-sm-row justify-content-between align-items-center gap-2">
+            <div class="small text-muted">
+                Showing {{ page_obj.start_index }}&ndash;{{ page_obj.end_index }} of {{ page_obj.paginator.count }}
+            </div>
+            <ul class="pagination pagination-sm mb-0">
+                <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{% if page_obj.has_previous %}?page={{ page_obj.previous_page_number }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% else %}#{% endif %}"
+                    >
+                        Previous
+                    </a>
+                </li>
+                {% for num in page_obj.paginator.page_range %}
+                    <li class="page-item {% if page_obj.number == num %}active{% endif %}">
+                        <a
+                            class="page-link"
+                            href="?page={{ num }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}"
+                        >
+                            {{ num }}
+                        </a>
+                    </li>
+                {% endfor %}
+                <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
+                    <a
+                        class="page-link"
+                        href="{% if page_obj.has_next %}?page={{ page_obj.next_page_number }}{% if query %}&amp;q={{ query|urlencode }}{% endif %}{% else %}#{% endif %}"
+                    >
+                        Next
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    {% endif %}
 </div>
 {% endblock %}

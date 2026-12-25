@@ -49,7 +49,7 @@ class ReceptionDashboardView(HospitalRoleRequiredMixin, View):
             'query': query,
             'search_results': search_results,
             'total_active_count': all_active_visits.count(),
-            'active_visits': all_active_visits[:8],
+            'active_visits': all_active_visits[:6],
             'nurses': nurses,
         })
 

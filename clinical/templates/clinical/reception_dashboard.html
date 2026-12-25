@@ -176,7 +176,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
-                {% if total_active_count > 8 %}
+                {% if total_active_count > 6 %}
                 <div class="d-flex justify-content-between align-items-center mt-3 pt-3 border-top small text-muted">
                     <span>Showing {{ active_visits|length }} of {{ total_active_count }} active patients</span>
                     <a href="{% url 'active_visits_list' %}" class="btn btn-teal btn-sm px-3">

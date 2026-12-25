@@ -15,28 +15,39 @@
 
 <!-- Search & Stage Filter Bar -->
 <div class="card-hms p-3 mb-4">
-    <form method="get" action="{% url 'active_visits_list' %}" class="row g-2 align-items-center">
+    <form method="get" action="{% url 'active_visits_list' %}" class="row g-2 align-items-stretch">
         <div class="col-md-5">
-            <input type="text" name="q" value="{{ query }}" class="form-control form-control-sm" placeholder="Search name, Patient No, or phone...">
+            <input
+                type="text"
+                name="q"
+                value="{{ query }}"
+                class="form-control form-control-sm h-100"
+                placeholder="Search name, Patient No, or phone..."
+                aria-label="Search name, Patient No, or phone"
+            >
         </div>
         <div class="col-md-3">
-            <select name="status" class="form-select form-select-sm">
+            <select name="status" class="form-select form-select-sm h-100" aria-label="Filter by active stage">
                 <option value="">All Active Stages</option>
                 {% for code, label in status_choices %}
                     <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
                 {% endfor %}
             </select>
         </div>
-        <div class="col-md-2 d-flex gap-2">
-            <button type="submit" class="btn btn-teal btn-sm w-100">
-                <i class="bi bi-funnel-fill me-1"></i>Filter
+        <div class="col-md-4 d-flex align-items-stretch gap-2">
+            <button
+                type="submit"
+                class="btn btn-teal btn-sm flex-fill w-100 d-inline-flex align-items-center justify-content-center text-nowrap py-1 px-2"
+            >
+                <i class="bi bi-funnel-fill me-1" aria-hidden="true"></i>Filter
             </button>
-            
-        </div>
-        <div class="col-md-2 d-flex gap-2">
             {% if query or status_filter %}
-                <a href="{% url 'active_visits_list' %}" class="btn btn-outline-secondary btn-sm">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i>Reset</a>
+                <a
+                    href="{% url 'active_visits_list' %}"
+                    class="btn btn-outline-secondary btn-sm flex-fill w-100 d-inline-flex align-items-center justify-content-center text-nowrap py-1 px-2"
+                >
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>Reset
+                </a>
             {% endif %}
         </div>
     </form>
